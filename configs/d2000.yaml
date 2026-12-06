@@ -1,0 +1,38 @@
+# Design D: one token per gene, 2,000 highly variable genes, ESM2 perturbation embeddings.
+data_dir: data/processed/replogle_k562
+embeddings: data/processed/replogle_k562/esm2.npz
+run_dir: runs/d2000
+
+model:
+  tokenizer: gene          # gene (one token per gene) | latent (n_latent_tokens learned tokens)
+  n_latent_tokens: 64      # used only by the latent tokenizer
+  dim: 256
+  depth: 6
+  heads: 8
+  n_pert_tokens: 4
+  pert_encoding: esm       # esm | onehot (one-hot cannot generalise to unseen knockdowns)
+  grad_checkpoint: false   # trade compute for memory if a larger batch does not fit
+
+train:
+  steps: 150000            # 128 cells per step: about 60 passes over 310k cells
+  perts_per_batch: 8
+  cells_per_pert: 16
+  lr: 3.0e-4
+  weight_decay: 0.01
+  warmup: 2000
+  grad_clip: 1.0
+  sigma: 0.05              # noise around the straight path, in log-expression units
+  ema: 0.999
+  ot: true                 # optimal transport pairing of control and perturbed cells
+  amp: bf16
+  compile: false
+  log_every: 100
+  ckpt_every: 2000
+  seed: 0
+
+eval:
+  every: 5000
+  val_perts: 32
+  cells: 64
+  ode_steps: 10
+  ode_method: midpoint

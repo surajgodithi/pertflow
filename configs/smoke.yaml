@@ -1,0 +1,38 @@
+# Tiny CPU run on synthetic data, to check the pipeline end to end. Not a real experiment.
+data_dir: data/synthetic/processed
+embeddings: data/synthetic/features.npz
+run_dir: runs/smoke
+
+model:
+  tokenizer: gene
+  n_latent_tokens: 16
+  dim: 64
+  depth: 2
+  heads: 4
+  n_pert_tokens: 2
+  pert_encoding: esm
+  grad_checkpoint: false
+
+train:
+  steps: 400
+  perts_per_batch: 4
+  cells_per_pert: 16
+  lr: 1.0e-3
+  weight_decay: 0.01
+  warmup: 50
+  grad_clip: 1.0
+  sigma: 0.05
+  ema: 0.99
+  ot: true
+  amp: bf16
+  compile: false
+  log_every: 50
+  ckpt_every: 200
+  seed: 0
+
+eval:
+  every: 200
+  val_perts: 6
+  cells: 32
+  ode_steps: 5
+  ode_method: midpoint

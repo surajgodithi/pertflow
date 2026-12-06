@@ -1,0 +1,163 @@
+"""Transformer velocity field for flow matching from control cells to perturbed cells.
+
+A cell is split into tokens, the tokens pass through DiT-style blocks (self-attention among cell
+tokens, cross-attention to perturbation tokens, adaLN conditioning on time and perturbation), and
+the tokens are read back out as a velocity over genes.
+
+The tokenizer sets K, the number of cell tokens:
+    "gene"    K = n_genes: one token per gene (gene-identity embedding + embedded expression value)
+    "latent"  K = n_latent_tokens: a learned linear map from genes to K tokens (K=1 is an MLP-like model)
+"""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+import torch
+import torch.nn.functional as F
+from torch import nn
+from torch.utils.checkpoint import checkpoint
+
+
+def timestep_embedding(t: torch.Tensor, dim: int) -> torch.Tensor:
+    half = dim // 2
+    freqs = torch.exp(-math.log(10_000) * torch.arange(half, device=t.device) / half)
+    args = 1000 * t[:, None].float() * freqs[None]
+    return torch.cat([torch.cos(args), torch.sin(args)], dim=-1)
+
+
+def modulate(x: torch.Tensor, shift: torch.Tensor, scale: torch.Tensor) -> torch.Tensor:
+    return x * (1 + scale[:, None]) + shift[:, None]
+
+
+class Attention(nn.Module):
+    def __init__(self, dim: int, heads: int):
+        super().__init__()
+        self.heads = heads
+        self.q = nn.Linear(dim, dim)
+        self.kv = nn.Linear(dim, 2 * dim)
+        self.out = nn.Linear(dim, dim)
+
+    def forward(self, x: torch.Tensor, context: torch.Tensor | None = None) -> torch.Tensor:
+        context = x if context is None else context
+        B, N, D = x.shape
+        M, h = context.shape[1], self.heads
+        q = self.q(x).view(B, N, h, D // h).transpose(1, 2)
+        k, v = self.kv(context).view(B, M, 2, h, D // h).permute(2, 0, 3, 1, 4)
+        out = F.scaled_dot_product_attention(q, k, v)
+        return self.out(out.transpose(1, 2).reshape(B, N, D))
+
+
+class Block(nn.Module):
+    def __init__(self, dim: int, heads: int, mlp_ratio: float):
+        super().__init__()
+        self.norm1 = nn.LayerNorm(dim, elementwise_affine=False)
+        self.self_attn = Attention(dim, heads)
+        self.norm2 = nn.LayerNorm(dim, elementwise_affine=False)
+        self.cross_attn = Attention(dim, heads)
+        self.norm3 = nn.LayerNorm(dim, elementwise_affine=False)
+        hidden = int(dim * mlp_ratio)
+        self.mlp = nn.Sequential(nn.Linear(dim, hidden), nn.GELU(approximate="tanh"), nn.Linear(hidden, dim))
+        self.ada = nn.Sequential(nn.SiLU(), nn.Linear(dim, 9 * dim))
+        nn.init.zeros_(self.ada[-1].weight)
+        nn.init.zeros_(self.ada[-1].bias)
+
+    def forward(self, x: torch.Tensor, cond: torch.Tensor, context: torch.Tensor) -> torch.Tensor:
+        s1, b1, g1, s2, b2, g2, s3, b3, g3 = self.ada(cond).chunk(9, dim=-1)
+        x = x + g1[:, None] * self.self_attn(modulate(self.norm1(x), b1, s1))
+        x = x + g2[:, None] * self.cross_attn(modulate(self.norm2(x), b2, s2), context)
+        return x + g3[:, None] * self.mlp(modulate(self.norm3(x), b3, s3))
+
+
+class PerturbationEncoder(nn.Module):
+    """Maps a perturbation to a conditioning vector and `n_tokens` context tokens. With a table of
+    pretrained embeddings (e.g. ESM2) it can encode perturbations never seen in training; without
+    one it learns a free embedding per perturbation (the one-hot ablation)."""
+
+    def __init__(self, n_perts: int, dim: int, n_tokens: int, table: np.ndarray | None):
+        super().__init__()
+        self.n_tokens = n_tokens
+        if table is None:
+            self.table = None
+            self.embed = nn.Embedding(n_perts, dim)
+            in_dim = dim
+        else:
+            self.register_buffer("table", torch.as_tensor(table, dtype=torch.float32), persistent=False)
+            in_dim = table.shape[1]
+        self.norm = nn.LayerNorm(in_dim)
+        self.mlp = nn.Sequential(nn.Linear(in_dim, dim), nn.SiLU(), nn.Linear(dim, dim))
+        self.to_tokens = nn.Linear(dim, n_tokens * dim)
+
+    def forward(self, pert: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        raw = self.embed(pert) if self.table is None else self.table[pert]
+        h = self.mlp(self.norm(raw))
+        return h, self.to_tokens(h).view(len(pert), self.n_tokens, -1)
+
+
+class VelocityField(nn.Module):
+    def __init__(self, n_genes: int, n_perts: int, pert_table: np.ndarray | None = None, *,
+                 tokenizer: str = "gene", n_latent_tokens: int = 64, dim: int = 256, depth: int = 6,
+                 heads: int = 8, n_pert_tokens: int = 4, mlp_ratio: float = 4.0,
+                 grad_checkpoint: bool = False):
+        super().__init__()
+        if tokenizer not in ("gene", "latent"):
+            raise ValueError(f"unknown tokenizer {tokenizer!r}")
+        self.tokenizer, self.n_genes, self.dim = tokenizer, n_genes, dim
+        self.grad_checkpoint = grad_checkpoint
+
+        if tokenizer == "gene":
+            self.gene_embed = nn.Parameter(0.02 * torch.randn(n_genes, dim))
+            self.value_embed = nn.Sequential(nn.Linear(1, dim), nn.SiLU(), nn.Linear(dim, dim))
+            self.target_embed = nn.Parameter(0.02 * torch.randn(dim))
+            self.head = nn.Linear(dim, 1)
+        else:
+            self.n_tokens = n_latent_tokens
+            self.in_proj = nn.Linear(n_genes, n_latent_tokens * dim)
+            self.pos_embed = nn.Parameter(0.02 * torch.randn(n_latent_tokens, dim))
+            self.head = nn.Linear(n_latent_tokens * dim, n_genes)
+        nn.init.zeros_(self.head.weight)
+        nn.init.zeros_(self.head.bias)
+
+        self.pert_encoder = PerturbationEncoder(n_perts, dim, n_pert_tokens, pert_table)
+        self.time_mlp = nn.Sequential(nn.Linear(dim, dim), nn.SiLU(), nn.Linear(dim, dim))
+        self.blocks = nn.ModuleList([Block(dim, heads, mlp_ratio) for _ in range(depth)])
+        self.final_norm = nn.LayerNorm(dim, elementwise_affine=False)
+        self.final_ada = nn.Sequential(nn.SiLU(), nn.Linear(dim, 2 * dim))
+        nn.init.zeros_(self.final_ada[-1].weight)
+        nn.init.zeros_(self.final_ada[-1].bias)
+
+    def tokenize(self, x: torch.Tensor, target: torch.Tensor | None) -> torch.Tensor:
+        if self.tokenizer == "latent":
+            return self.in_proj(x).view(len(x), self.n_tokens, self.dim) + self.pos_embed
+        tokens = self.gene_embed + self.value_embed(x[..., None])
+        if target is not None:
+            # Mark the knocked-down gene's own token, when that gene is among the measured genes.
+            is_target = torch.arange(self.n_genes, device=x.device)[None] == target[:, None]
+            tokens = tokens + is_target[..., None] * self.target_embed
+        return tokens
+
+    def detokenize(self, tokens: torch.Tensor) -> torch.Tensor:
+        if self.tokenizer == "latent":
+            return self.head(tokens.flatten(1))
+        return self.head(tokens).squeeze(-1)
+
+    def forward(self, x: torch.Tensor, t: torch.Tensor, pert: torch.Tensor,
+                target: torch.Tensor | None = None) -> torch.Tensor:
+        h, context = self.pert_encoder(pert)
+        cond = self.time_mlp(timestep_embedding(t, self.dim)) + h
+        tokens = self.tokenize(x, target)
+        for block in self.blocks:
+            if self.grad_checkpoint and self.training:
+                tokens = checkpoint(block, tokens, cond, context, use_reentrant=False)
+            else:
+                tokens = block(tokens, cond, context)
+        shift, scale = self.final_ada(cond).chunk(2, dim=-1)
+        return self.detokenize(modulate(self.final_norm(tokens), shift, scale))
+
+
+def build_model(cfg: dict, n_genes: int, n_perts: int, pert_table: np.ndarray | None) -> VelocityField:
+    cfg = dict(cfg)
+    if cfg.pop("pert_encoding", "esm") == "onehot":
+        pert_table = None
+    return VelocityField(n_genes, n_perts, pert_table, **cfg)
