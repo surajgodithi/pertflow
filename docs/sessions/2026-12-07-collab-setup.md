@@ -117,15 +117,23 @@
 
 ## State
 
-- No real training run yet. Instance stopped; its disk keeps the environment and data.
+- Main run in progress (see Next). Tuhin finished #7 in parallel: ridge 0.193 / 0.388 test
+  `pearson_delta` (all / strongest quarter); see `2026-12-07-baselines.md`.
 - `data/processed/replogle_k562` is 1.2 GB and exists only on Suraj's laptop; any other machine
   regenerates it (download + 48 s preprocessing) or copies it via S3.
 
 ## Next
 
-1. Suraj: start the main run (#4): `scripts/aws/ec2.sh start`, `push`, then inside `tmux` on the
-   instance `cd pertflow && .venv/bin/python scripts/train.py configs/d2000.yaml`. About 12.6 h
-   and $23 at 150k steps. The instance is **stopped** at the end of this session.
+1. **Main run (#4) is training**: started 14:13 PT in tmux session `train` on the instance
+   (`.venv/bin/python scripts/train.py configs/d2000.yaml --resume`, output also in
+   `runs/d2000.log`), 420 cells/s, expected to finish around 03:00 PT on 2026-12-08. Restarting
+   the stopped instance took 6 attempts over half an hour (no capacity in its zone). Then
+   evaluate (#5) and pull the run back with `scripts/aws/ec2.sh pull d2000`.
+   Early stopping was considered and rejected: the LR anneals on a cosine schedule and validation
+   on 32 knockdowns is noisy; `best.pt` already keeps the peak. Stop by hand if validation
+   plateaus well below ridge.
+   SageMaker is a fallback if EC2 capacity stays short: the account has quota for one
+   `ml.g6e.xlarge` training job, on-demand or spot (EC2 spot quota is 0). Not set up.
 2. Tuhin: pull the data from S3 (above) or regenerate it locally; then #7 (baselines, now
    unblocked since `esm2.npz` exists), #8 (notebook 1–3), #9 (CORUM).
 3. Tuhin needs repo collaborator access and, ideally, his own IAM user instead of root sign-in.
