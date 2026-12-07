@@ -6,7 +6,3 @@ data/
 runs/
 *.h5ad
 *.pt
-
-# Local working context, not part of the repository
-CLAUDE.md
-docs/sessions/
