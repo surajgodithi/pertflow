@@ -2,6 +2,9 @@
 
 Newest first. Format and expectations are in [CLAUDE.md](../../CLAUDE.md).
 
+- [2026-12-07 — Baseline results (#7)](2026-12-07-baselines.md) — `--baselines-only` in
+  `evaluate.py`; test ridge pearson_delta_de 0.34 (0.61 strongest quarter) vs mean shift 0.26;
+  data regenerated locally is byte-identical to S3.
 - [2026-12-07 — Shared context and work split](2026-12-07-collab-setup.md) — Tuhin joins;
   notes now committed; skills config; AWS credits first, SLURM later.
 - [2026-12-06 (later) — Download and preprocessing](2026-12-06-download-and-preprocess.md) —
