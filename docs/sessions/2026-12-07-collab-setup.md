@@ -95,19 +95,37 @@
 - **ESM2 embeddings done** (`facebook/esm2_t33_650M_UR50D`, about a minute on the L40S):
   1,828 of 1,832 knockdowns have a sequence; 4 get a zero row. Shape (1832, 1280), no NaNs.
   The "pooler MISSING" warning from transformers is harmless: only `last_hidden_state` is used.
+- **Benchmark on the L40S** (`scripts/benchmark.py`, batch 128, dim 256, depth 6; log kept at
+  `~/bench.log` on the instance):
+
+  | configuration | cells/s eager | cells/s compiled | peak GB (compiled) | 150k steps compiled |
+  |---|---|---|---|---|
+  | D: gene tokens, 2,000 genes | 273 | 423 | 21.1 | 12.6 h (~$23) |
+  | D: gene tokens, 1,000 genes | 602 | 961 | 10.7 | 5.5 h |
+  | gene modules, K=64 | 5,337 | 10,731 | 2.0 | 0.5 h |
+  | B: K=1 | 5,617 | 13,891 | 0.8 | 0.4 h |
+
+  **`compile: true` is now set in `configs/d2000.yaml`.** Verified on real data: a compiled
+  400-step run held 421 cells/s, and validation, checkpoints and `evaluate.py` all worked.
+- **Today's loop changes are worth about 1%** on real data (272 vs 270 cells/s, old code from
+  `2cb38ab`, 600 steps each, matching losses). The step is GPU-bound at about 0.47 s eager, so the
+  removed stalls were small. The real lever was compilation.
+- GPU utilisation is low: about 38 TFLOPS achieved against the L40S's ~360 bf16 peak. Much of the
+  step is memory-bound elementwise work on 128 x 2000 x 256 activations (adaLN modulation,
+  gates, fp32 residual stream), which is why compilation helps so much. Head dim is 32 (8 heads
+  at dim 256); 4 heads of 64 may be faster but changes the model, so it was left alone.
 
 ## State
 
-- No GPU timings and no real training run yet (benchmark was running at the end). The speed changes are
-  unmeasured on a GPU; `benchmark.py` uses random data and skips the sampler, so the gain shows
-  only in the `cells_per_s` that `train.py` logs.
+- No real training run yet. Instance stopped; its disk keeps the environment and data.
 - `data/processed/replogle_k562` is 1.2 GB and exists only on Suraj's laptop; any other machine
   regenerates it (download + 48 s preprocessing) or copies it via S3.
 
 ## Next
 
-1. Suraj: read the benchmark (`runs/bench.log` on the instance), set `train.steps` and
-   `compile` in `configs/d2000.yaml` to fit the budget (#3), then start `d2000` in tmux (#4).
+1. Suraj: start the main run (#4): `scripts/aws/ec2.sh start`, `push`, then inside `tmux` on the
+   instance `cd pertflow && .venv/bin/python scripts/train.py configs/d2000.yaml`. About 12.6 h
+   and $23 at 150k steps. The instance is **stopped** at the end of this session.
 2. Tuhin: pull the data from S3 (above) or regenerate it locally; then #7 (baselines, now
    unblocked since `esm2.npz` exists), #8 (notebook 1–3), #9 (CORUM).
 3. Tuhin needs repo collaborator access and, ideally, his own IAM user instead of root sign-in.

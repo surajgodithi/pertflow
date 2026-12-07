@@ -25,7 +25,7 @@ train:
   ema: 0.999
   ot: true                 # optimal transport pairing of control and perturbed cells
   amp: bf16
-  compile: false
+  compile: true            # 1.55x faster on the L40S (423 vs 273 cells/s), and less memory
   log_every: 100
   ckpt_every: 2000
   seed: 0
