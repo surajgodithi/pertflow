@@ -40,46 +40,60 @@ def preprocess(
     pert_col: str | None = None,
     control_label: str | None = None,
     max_pca_fit_cells: int = 100_000,
+    hvg_cells: int = 50_000,
+    block: int = 12_130,
 ) -> dict:
+    """Read the matrix in row blocks rather than whole. The Replogle K562 file stores X densely,
+    so loading it in one piece needs 10.6 GB and filtering it needs that again; streaming keeps
+    peak memory near `block` x genes plus the selected-gene matrix that is being built."""
     import anndata as ad
-    import scanpy as sc
-    import scipy.sparse as sp
+    import h5py
     from sklearn.decomposition import PCA
 
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(seed)
 
-    adata = ad.read_h5ad(h5ad_path)
-    _use_gene_symbols(adata)
-    pert_col = pert_col or _guess_pert_col(adata.obs)
-    labels = adata.obs[pert_col].astype(str).to_numpy()
-    control_label = control_label or _guess_control_label(labels)
-    print(f"{adata.n_obs} cells, {adata.n_vars} genes; perturbation column '{pert_col}', control '{control_label}'")
+    backed = ad.read_h5ad(h5ad_path, backed="r")
+    obs = backed.obs.copy()
+    gene_names = _symbol_names(backed.var)
+    backed.file.close()
 
-    keep = _single_perturbation_mask(adata.obs, labels, control_label)
-    counts = pd.Series(labels[keep]).value_counts()
+    pert_col = pert_col or _guess_pert_col(obs)
+    labels_all = obs[pert_col].astype(str).to_numpy()
+    control_label = control_label or _guess_control_label(labels_all)
+    print(f"{len(obs)} cells, {len(gene_names)} genes; perturbation column '{pert_col}', control '{control_label}'")
+
+    keep = _single_perturbation_mask(obs, labels_all, control_label)
+    counts = pd.Series(labels_all[keep]).value_counts()
     enough = set(counts[counts >= min_cells].index) | {control_label}
-    keep &= np.isin(labels, list(enough))
-    adata = adata[keep].copy()
-    labels = labels[keep]
-    print(f"kept {adata.n_obs} cells after dropping combinations, missing labels and perturbations with < {min_cells} cells")
-
-    if _looks_like_counts(adata.X):
-        sc.pp.normalize_total(adata, target_sum=1e4)
-        sc.pp.log1p(adata)
-
-    target_expr, target_ctrl_mean = _own_target_expression(adata, labels, control_label)
-
-    sc.pp.highly_variable_genes(adata, n_top_genes=n_genes, flavor="seurat")
-    adata = adata[:, adata.var["highly_variable"].to_numpy()].copy()
-    X = adata.X.toarray() if sp.issparse(adata.X) else np.asarray(adata.X)
-    X = X.astype(np.float32)
-    genes = adata.var_names.tolist()
+    keep &= np.isin(labels_all, list(enough))
+    labels = labels_all[keep]
+    obs = obs.loc[keep]
+    print(f"kept {keep.sum()} of {len(keep)} cells after dropping combinations, missing labels "
+          f"and perturbations with < {min_cells} cells")
 
     perts = sorted(set(labels) - {control_label})
     pert_index = {p: i for i, p in enumerate(perts)}
     cell_pert = np.array([pert_index.get(l, -1) for l in labels], dtype=np.int32)
+
+    gene_pos = {g: i for i, g in enumerate(gene_names)}
+    target_col = np.array([gene_pos.get(p, -1) for p in perts])
+    cell_target_col = np.where(cell_pert >= 0, target_col[np.maximum(cell_pert, 0)], -1)
+
+    with h5py.File(h5ad_path, "r") as f:
+        X_ds = f["X"]
+        if X_ds.shape[1] != len(gene_names):
+            raise ValueError(f"X has {X_ds.shape[1]} columns but var has {len(gene_names)} gene names")
+        normalise = _looks_like_counts(X_ds[:200])
+        print(f"X is {X_ds.shape[0]} x {X_ds.shape[1]} {X_ds.dtype}, "
+              f"{'raw counts: normalising to 1e4 and taking log1p' if normalise else 'already normalised'}")
+        hvg = _select_hvg(X_ds, keep, gene_names, n_genes, hvg_cells, normalise)
+        genes = [gene_names[i] for i in hvg]
+        X, target_expr, measured_ctrl_mean = _stream_blocks(
+            X_ds, keep, hvg, cell_target_col, cell_pert, normalise, block)
+
+    target_ctrl_mean = {perts[i]: float(measured_ctrl_mean[c]) for i, c in enumerate(target_col) if c >= 0}
 
     order = rng.permutation(len(perts))
     n_test, n_val = round(test_frac * len(perts)), round(val_frac * len(perts))
@@ -90,15 +104,20 @@ def preprocess(
     train_ids = np.where(split == "train")[0]
     fit_rows = np.where((cell_pert == -1) | np.isin(cell_pert, train_ids))[0]
     if len(fit_rows) > max_pca_fit_cells:
-        fit_rows = rng.choice(fit_rows, max_pca_fit_cells, replace=False)
+        fit_rows = np.sort(rng.choice(fit_rows, max_pca_fit_cells, replace=False))
     pca = PCA(n_components=n_pcs, svd_solver="randomized", random_state=seed).fit(X[fit_rows])
     Z = pca.transform(X).astype(np.float32)
 
     ctrl_mean = X[cell_pert == -1].mean(0)
+    grouped = np.argsort(cell_pert, kind="stable")
+    sorted_ids = cell_pert[grouped]
+    ids = np.arange(len(perts))
+    starts = np.searchsorted(sorted_ids, ids, "left")
+    ends = np.searchsorted(sorted_ids, ids, "right")
     n_cells, effect = [], []
-    for i in range(len(perts)):
-        rows = cell_pert == i
-        n_cells.append(int(rows.sum()))
+    for s, e in zip(starts, ends):
+        rows = grouped[s:e]
+        n_cells.append(len(rows))
         effect.append(float(np.linalg.norm(X[rows].mean(0) - ctrl_mean)))
 
     gene_index = {g: i for i, g in enumerate(genes)}
@@ -126,23 +145,90 @@ def preprocess(
     np.savez(out / "pca_model.npz", mean=pca.mean_.astype(np.float32),
              components=pca.components_.astype(np.float32),
              explained_variance_ratio=pca.explained_variance_ratio_.astype(np.float32))
-    obs = adata.obs[[c for c in QC_COLUMNS if c in adata.obs]].copy()
-    obs.insert(0, "perturbation", labels)
-    obs.to_csv(out / "obs.csv")
+    kept_obs = obs[[c for c in QC_COLUMNS if c in obs]].copy()
+    kept_obs.insert(0, "perturbation", labels)
+    kept_obs.to_csv(out / "obs.csv")
     (out / "meta.json").write_text(json.dumps(meta))
     print(f"wrote {out}: {X.shape[0]} cells x {X.shape[1]} genes, {len(perts)} perturbations "
           f"({(split == 'train').sum()} train / {(split == 'val').sum()} val / {(split == 'test').sum()} test)")
     return meta
 
 
-def _use_gene_symbols(adata) -> None:
-    names = adata.var_names.astype(str)
+def _select_hvg(X_ds, keep: np.ndarray, gene_names: np.ndarray, n_genes: int, hvg_cells: int,
+                normalise: bool) -> np.ndarray:
+    """Choose highly variable genes from a contiguous run of kept cells. The file's cells are
+    shuffled with respect to perturbation, so a contiguous run is representative, and it avoids
+    the scattered reads a random sample would force on a gzip-chunked dataset."""
+    import anndata as ad
+    import scanpy as sc
+
+    wanted = min(hvg_cells, int(keep.sum()))
+    end = int(np.searchsorted(np.cumsum(keep), wanted) + 1)
+    sample = X_ds[:end][keep[:end]].astype(np.float32)
+    sub = ad.AnnData(sample, var=pd.DataFrame(index=pd.Index(gene_names)))
+    if normalise:
+        sc.pp.normalize_total(sub, target_sum=1e4)
+        sc.pp.log1p(sub)
+    sc.pp.highly_variable_genes(sub, n_top_genes=n_genes, flavor="seurat")
+    hvg = np.where(sub.var["highly_variable"].to_numpy())[0]
+    print(f"selected {len(hvg)} highly variable genes from a sample of {sample.shape[0]} cells")
+    return hvg
+
+
+def _stream_blocks(X_ds, keep: np.ndarray, hvg: np.ndarray, cell_target_col: np.ndarray,
+                   cell_pert: np.ndarray, normalise: bool, block: int):
+    """One pass over the file: build the selected-gene matrix, each cell's own target-gene
+    expression over all measured genes, and the control mean over all measured genes."""
+    n_keep = int(keep.sum())
+    X = np.empty((n_keep, len(hvg)), dtype=np.float32)
+    target_expr = np.full(n_keep, np.nan, dtype=np.float32)
+    control_sum = np.zeros(X_ds.shape[1], dtype=np.float64)
+    n_control = written = 0
+
+    for start in range(0, X_ds.shape[0], block):
+        mask = keep[start : start + block]
+        if not mask.any():
+            continue
+        chunk = X_ds[start : start + block][mask].astype(np.float32)
+        if normalise:
+            total = chunk.sum(1, keepdims=True)
+            chunk /= np.where(total > 0, total, 1)
+            chunk *= 1e4
+            np.log1p(chunk, out=chunk)
+        rows = slice(written, written + len(chunk))
+        X[rows] = chunk[:, hvg]
+        cols = cell_target_col[rows]
+        measured = np.where(cols >= 0)[0]
+        if len(measured):
+            target_expr[written + measured] = chunk[measured, cols[measured]]
+        is_control = cell_pert[rows] < 0
+        if is_control.any():
+            control_sum += chunk[is_control].sum(0, dtype=np.float64)
+            n_control += int(is_control.sum())
+        written += len(chunk)
+        print(f"  streamed {written}/{n_keep} cells", end="\r", flush=True)
+    print()
+    return X, target_expr, (control_sum / max(n_control, 1)).astype(np.float32)
+
+
+def _symbol_names(var: pd.DataFrame) -> np.ndarray:
+    """Gene symbols, made unique, preferring a symbol column when the index holds Ensembl ids."""
+    names = var.index.astype(str).to_numpy()
     if np.mean([n.startswith("ENSG") for n in names[:200]]) > 0.5:
         for col in SYMBOL_COLUMNS:
-            if col in adata.var:
-                adata.var_names = adata.var[col].astype(str).to_numpy()
+            if col in var:
+                names = var[col].astype(str).to_numpy()
                 break
-    adata.var_names_make_unique()
+    seen: dict[str, int] = {}
+    out = []
+    for name in names:
+        if name in seen:
+            seen[name] += 1
+            out.append(f"{name}-{seen[name]}")
+        else:
+            seen[name] = 0
+            out.append(name)
+    return np.array(out)
 
 
 def _guess_pert_col(obs: pd.DataFrame) -> str:
@@ -162,36 +248,15 @@ def _guess_control_label(labels: np.ndarray) -> str:
 def _single_perturbation_mask(obs: pd.DataFrame, labels: np.ndarray, control_label: str) -> np.ndarray:
     missing = np.isin(labels, ["nan", "None", ""])
     if "nperts" in obs:
-        single = obs["nperts"].fillna(99).to_numpy() <= 1
+        single = pd.to_numeric(obs["nperts"], errors="coerce").fillna(99).to_numpy() <= 1
     else:
         single = ~pd.Series(labels).str.contains(r"[+_|]", regex=True).to_numpy() | (labels == control_label)
     return single & ~missing
 
 
-def _looks_like_counts(X) -> bool:
-    import scipy.sparse as sp
-
-    block = X[: min(1000, X.shape[0])]
-    values = block.data if sp.issparse(block) else np.asarray(block).ravel()
+def _looks_like_counts(block) -> bool:
+    values = np.asarray(block).ravel()
     return values.size > 0 and np.allclose(values, np.round(values)) and values.max() > 20
-
-
-def _own_target_expression(adata, labels: np.ndarray, control_label: str) -> tuple[np.ndarray, dict]:
-    """Expression of each cell's own target gene, and the control mean of every measured target."""
-    import scipy.sparse as sp
-
-    gene_index = {g: i for i, g in enumerate(adata.var_names)}
-    cols = np.array([gene_index.get(l, -1) for l in labels])
-    cols[labels == control_label] = -1
-    out = np.full(len(labels), np.nan, dtype=np.float32)
-    rows = np.where(cols >= 0)[0]
-    if len(rows):
-        out[rows] = np.asarray(adata.X[rows, cols[rows]]).ravel()
-
-    targets = sorted({l for l in labels if l in gene_index and l != control_label})
-    ctrl = adata.X[labels == control_label][:, [gene_index[t] for t in targets]]
-    ctrl_mean = np.asarray(ctrl.mean(0)).ravel() if sp.issparse(ctrl) else ctrl.mean(0)
-    return out, {t: float(m) for t, m in zip(targets, ctrl_mean)}
 
 
 class ProcessedData:
