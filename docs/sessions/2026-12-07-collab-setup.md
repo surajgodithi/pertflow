@@ -74,7 +74,10 @@
   every other region checked and 0 for spot. Spot was within 15% of on-demand anyway (about
   $1.61–1.80 against $1.86/h), so the scripts use on-demand only.
 - **First launch failed: no g6e.xlarge capacity in any us-east-1 zone.** The launch now tries every
-  zone; a background loop was retrying every 3 minutes.
+  zone, then every region in `AWS_REGIONS` with enough quota. A background loop was retrying
+  every 3 minutes.
+- Quota increases to 4 vCPUs requested in us-east-2 and us-west-2 (pending); check with
+  `scripts/aws/ec2.sh quota`.
 
 ## State
 
