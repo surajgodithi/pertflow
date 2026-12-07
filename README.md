@@ -4,6 +4,10 @@ Predict how single K562 cells respond to CRISPRi knockdowns of genes never seen 
 conditional flow matching over gene tokens. The deliverable is `notebooks/project.ipynb`; the
 heavy steps run as scripts on a GPU.
 
+Processed dataset: **303,111 cells x 2,000 genes over 1,832 knockdowns**, split by knockdown into
+1,283 train / 183 validation / 366 test. Datasets are not in the repository; regenerate them with
+the pipeline below, which is deterministic given `--seed 0`.
+
 - **Data:** Replogle et al. 2022, K562 essential-gene Perturb-seq screen (CRISPRi), via scPerturb.
 - **Model:** a transformer velocity field with one token per gene (2,000 genes). It carries control
   cells to knocked-down cells, conditioned on the ESM2 protein embedding of the target gene.
