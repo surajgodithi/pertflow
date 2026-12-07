@@ -2,6 +2,8 @@
 
 Newest first. Format and expectations are in [CLAUDE.md](../../CLAUDE.md).
 
+- [2026-12-07 — Notebook sections 1–3 (#8)](2026-12-07-notebook-sections-1-3.md) — sections
+  1–3 run on real data with final text; fixed a macOS kernel crash at the UMAP cell.
 - [2026-12-07 — Baseline results (#7)](2026-12-07-baselines.md) — `--baselines-only` in
   `evaluate.py`; test ridge pearson_delta_de 0.34 (0.61 strongest quarter) vs mean shift 0.26;
   data regenerated locally is byte-identical to S3.
