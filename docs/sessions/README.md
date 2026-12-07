@@ -2,6 +2,9 @@
 
 Newest first. Format and expectations are in [CLAUDE.md](../../CLAUDE.md).
 
+- [2026-12-07 — CORUM complexes (#9)](2026-12-07-corum.md) — same-complex knockdowns respond
+  alike (AUC 0.83); ESM2 only partly knows it (AUC 0.63, but nearest neighbour is a partner 31%
+  vs 1.6% by chance).
 - [2026-12-07 — Notebook sections 1–3 (#8)](2026-12-07-notebook-sections-1-3.md) — sections
   1–3 run on real data with final text; fixed a macOS kernel crash at the UMAP cell.
 - [2026-12-07 — Baseline results (#7)](2026-12-07-baselines.md) — `--baselines-only` in
