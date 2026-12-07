@@ -14,7 +14,7 @@ model:
   grad_checkpoint: false   # trade compute for memory if a larger batch does not fit
 
 train:
-  steps: 150000            # 128 cells per step: about 60 passes over 310k cells
+  steps: 150000            # 128 cells per step: about 95 passes over the 202k training cells
   perts_per_batch: 8
   cells_per_pert: 16
   lr: 3.0e-4
