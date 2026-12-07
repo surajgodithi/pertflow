@@ -40,7 +40,7 @@ print(f"{'configuration':<30}{'params':>9}{'cells/s':>10}{'peak GB':>9}{'epoch':
 for name, n_genes, kw in CONFIGS:
     model = VelocityField(n_genes, n_perts, table, dim=args.dim, depth=args.depth, **kw).to(device)
     forward = torch.compile(model) if args.compile else model
-    opt = torch.optim.AdamW(model.parameters(), lr=1e-4)
+    opt = torch.optim.AdamW(model.parameters(), lr=1e-4, fused=device.type == "cuda")
     x0, x1 = torch.rand(B, n_genes, device=device) * 3, torch.rand(B, n_genes, device=device) * 3
     pert = torch.randint(0, n_perts, (B,), device=device)
     target = torch.randint(-1, n_genes, (B,), device=device)

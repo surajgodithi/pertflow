@@ -42,7 +42,8 @@ model = build_model(cfg["model"], data.n_genes, len(data.perts), table).to(devic
 print(f"{sum(p.numel() for p in model.parameters()) / 1e6:.2f}M parameters on {device}")
 
 ema = EMA(model, tc["ema"])
-opt = torch.optim.AdamW(model.parameters(), lr=tc["lr"], betas=(0.9, 0.99), weight_decay=tc["weight_decay"])
+opt = torch.optim.AdamW(model.parameters(), lr=tc["lr"], betas=(0.9, 0.99), weight_decay=tc["weight_decay"],
+                        fused=device.type == "cuda")
 
 
 def lr_factor(step: int) -> float:
@@ -94,7 +95,8 @@ def validate() -> dict:
 
 model.train()
 batch_cells = tc["perts_per_batch"] * tc["cells_per_pert"]
-tic, loss_sum = time.time(), 0.0
+# The loss stays on the GPU between log lines: reading it every step would stall the GPU queue.
+tic, loss_sum = time.time(), torch.zeros((), device=device)
 while step < tc["steps"]:
     x0, x1, pert, target = sampler()
     with autocast(device, tc["amp"]):
@@ -106,13 +108,17 @@ while step < tc["steps"]:
     sched.step()
     ema.update(model)
     step += 1
-    loss_sum += loss.item()
+    loss_sum += loss.detach()
 
     if step % tc["log_every"] == 0:
+        mean_loss = loss_sum.item() / tc["log_every"]
         elapsed = time.time() - tic
-        write_log({"step": step, "loss": loss_sum / tc["log_every"], "grad_norm": float(grad_norm),
+        if not math.isfinite(mean_loss):
+            raise FloatingPointError(f"loss is {mean_loss} at step {step}; resume from the last good checkpoint")
+        write_log({"step": step, "loss": mean_loss, "grad_norm": float(grad_norm),
                    "lr": sched.get_last_lr()[0], "cells_per_s": tc["log_every"] * batch_cells / elapsed})
-        tic, loss_sum = time.time(), 0.0
+        tic = time.time()
+        loss_sum.zero_()
     if step % ec["every"] == 0 or step == tc["steps"]:
         metrics = validate()
         write_log({"step": step, **{f"val_{k}": v for k, v in metrics.items()}})

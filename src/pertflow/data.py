@@ -20,6 +20,7 @@ import numpy as np
 import pandas as pd
 import torch
 from scipy.optimize import linear_sum_assignment
+from scipy.spatial.distance import cdist
 
 CONTROL_LABELS = {"control", "non-targeting", "non_targeting", "ctrl", "nontargeting"}
 PERT_COLUMNS = ["perturbation", "gene", "target_gene", "gene_target", "guide_target", "condition"]
@@ -81,6 +82,18 @@ def preprocess(
     target_col = np.array([gene_pos.get(p, -1) for p in perts])
     cell_target_col = np.where(cell_pert >= 0, target_col[np.maximum(cell_pert, 0)], -1)
 
+    order = rng.permutation(len(perts))
+    n_test, n_val = round(test_frac * len(perts)), round(val_frac * len(perts))
+    split = np.array(["train"] * len(perts), dtype=object)
+    split[order[:n_test]] = "test"
+    split[order[n_test : n_test + n_val]] = "val"
+    train_ids = np.where(split == "train")[0]
+
+    # Genes are chosen from control and training cells only, like the PCA, so nothing about
+    # held-out knockdowns leaks into the representation.
+    fit_cells = keep.copy()
+    fit_cells[keep] = (cell_pert == -1) | np.isin(cell_pert, train_ids)
+
     with h5py.File(h5ad_path, "r") as f:
         X_ds = f["X"]
         if X_ds.shape[1] != len(gene_names):
@@ -88,20 +101,13 @@ def preprocess(
         normalise = _looks_like_counts(X_ds[:200])
         print(f"X is {X_ds.shape[0]} x {X_ds.shape[1]} {X_ds.dtype}, "
               f"{'raw counts: normalising to 1e4 and taking log1p' if normalise else 'already normalised'}")
-        hvg = _select_hvg(X_ds, keep, gene_names, n_genes, hvg_cells, normalise)
+        hvg = _select_hvg(X_ds, fit_cells, gene_names, n_genes, hvg_cells, normalise)
         genes = [gene_names[i] for i in hvg]
         X, target_expr, measured_ctrl_mean = _stream_blocks(
             X_ds, keep, hvg, cell_target_col, cell_pert, normalise, block)
 
     target_ctrl_mean = {perts[i]: float(measured_ctrl_mean[c]) for i, c in enumerate(target_col) if c >= 0}
 
-    order = rng.permutation(len(perts))
-    n_test, n_val = round(test_frac * len(perts)), round(val_frac * len(perts))
-    split = np.array(["train"] * len(perts), dtype=object)
-    split[order[:n_test]] = "test"
-    split[order[n_test : n_test + n_val]] = "val"
-
-    train_ids = np.where(split == "train")[0]
     fit_rows = np.where((cell_pert == -1) | np.isin(cell_pert, train_ids))[0]
     if len(fit_rows) > max_pca_fit_cells:
         fit_rows = np.sort(rng.choice(fit_rows, max_pca_fit_cells, replace=False))
@@ -156,7 +162,7 @@ def preprocess(
 
 def _select_hvg(X_ds, keep: np.ndarray, gene_names: np.ndarray, n_genes: int, hvg_cells: int,
                 normalise: bool) -> np.ndarray:
-    """Choose highly variable genes from a contiguous run of kept cells. The file's cells are
+    """Choose highly variable genes from a contiguous run of the cells `keep` marks. The file's cells are
     shuffled with respect to perturbation, so a contiguous run is representative, and it avoids
     the scattered reads a random sample would force on a gzip-chunked dataset."""
     import anndata as ad
@@ -337,6 +343,8 @@ class PairedBatchSampler:
     optimal assignment under squared distance in PCA space; otherwise it is random.
 
     Holds the whole expression matrix on `device` (310k cells x 2000 genes is about 1.2 GB in fp16).
+    The pairing runs on the CPU and the indices go to the GPU in one asynchronous copy, so building
+    a batch never waits for the GPU to finish the previous training step.
     """
 
     def __init__(self, data: ProcessedData, split: str, perts_per_batch: int, cells_per_pert: int,
@@ -347,7 +355,7 @@ class PairedBatchSampler:
         self.pert_cells = [data.cells_of(p) for p in self.perts]
         self.ctrl = data.control_cells
         self.X = torch.from_numpy(np.array(data.X)).to(device)
-        self.Z = torch.from_numpy(data.pca).to(device)
+        self.Z = data.pca
         self.target = torch.as_tensor(data.target_gene_idx, device=device, dtype=torch.long)
 
     def __call__(self):
@@ -357,19 +365,18 @@ class PairedBatchSampler:
         i0 = self.ctrl[self.rng.integers(0, len(self.ctrl), P * n)]
         if self.ot:
             i0 = self._ot_reorder(i0, i1)
-        pert = torch.as_tensor(np.repeat(self.perts[chosen], n), device=self.device, dtype=torch.long)
-        x0 = self.X[torch.as_tensor(i0, device=self.device)].float()
-        x1 = self.X[torch.as_tensor(i1, device=self.device)].float()
-        return x0, x1, pert, self.target[pert]
+        idx = torch.from_numpy(np.stack([i0, i1, np.repeat(self.perts[chosen], n)]).astype(np.int64))
+        if self.device.type == "cuda":
+            idx = idx.pin_memory()
+        i0, i1, pert = idx.to(self.device, non_blocking=True)
+        return self.X[i0].float(), self.X[i1].float(), pert, self.target[pert]
 
     def _ot_reorder(self, i0: np.ndarray, i1: np.ndarray) -> np.ndarray:
         P, n = self.n_perts, self.n_cells
-        z0 = self.Z[torch.as_tensor(i0, device=self.device)].view(P, n, -1)
-        z1 = self.Z[torch.as_tensor(i1, device=self.device)].view(P, n, -1)
-        cost = torch.cdist(z0, z1).pow(2).cpu().numpy()
+        z0, z1 = self.Z[i0].reshape(P, n, -1), self.Z[i1].reshape(P, n, -1)
         out = i0.reshape(P, n).copy()
         for k in range(P):
-            rows, cols = linear_sum_assignment(cost[k])
+            rows, cols = linear_sum_assignment(cdist(z0[k], z1[k], "sqeuclidean"))
             perm = np.empty(n, dtype=np.int64)
             perm[cols] = rows
             out[k] = out[k][perm]

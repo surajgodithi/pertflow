@@ -133,8 +133,10 @@ class VelocityField(nn.Module):
         tokens = self.gene_embed + self.value_embed(x[..., None])
         if target is not None:
             # Mark the knocked-down gene's own token, when that gene is among the measured genes.
-            is_target = torch.arange(self.n_genes, device=x.device)[None] == target[:, None]
-            tokens = tokens + is_target[..., None] * self.target_embed
+            # Written into one token per cell, rather than adding a mask the size of every token.
+            rows = torch.arange(len(x), device=x.device)
+            mark = (target >= 0).to(tokens.dtype)[:, None] * self.target_embed
+            tokens.index_put_((rows, target.clamp_min(0)), mark, accumulate=True)
         return tokens
 
     def detokenize(self, tokens: torch.Tensor) -> torch.Tensor:

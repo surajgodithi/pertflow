@@ -51,12 +51,22 @@ class EMA:
     def __init__(self, model: nn.Module, decay: float):
         self.decay = decay
         self.shadow = {k: v.detach().float().clone() for k, v in model.state_dict().items() if v.is_floating_point()}
+        self._pairs = None
 
     @torch.no_grad()
     def update(self, model: nn.Module) -> None:
-        for k, v in model.state_dict().items():
-            if k in self.shadow:
-                self.shadow[k].lerp_(v.float(), 1 - self.decay)
+        """One fused update over all tensors, instead of a kernel launch per tensor."""
+        if self._pairs is None:
+            live = model.state_dict(keep_vars=True)
+            keys = list(self.shadow)
+            if all(live[k].dtype == torch.float32 for k in keys):
+                self._pairs = ([self.shadow[k] for k in keys], [live[k].detach() for k in keys])
+        if self._pairs is None:
+            for k, v in model.state_dict().items():
+                if k in self.shadow:
+                    self.shadow[k].lerp_(v.float(), 1 - self.decay)
+            return
+        torch._foreach_lerp_(self._pairs[0], self._pairs[1], 1 - self.decay)
 
     @contextlib.contextmanager
     def applied_to(self, model: nn.Module):
@@ -73,3 +83,4 @@ class EMA:
 
     def load_state_dict(self, state: dict) -> None:
         self.shadow = {k: v.float().clone() for k, v in state.items()}
+        self._pairs = None
