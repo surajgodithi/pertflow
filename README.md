@@ -31,6 +31,17 @@ python scripts/train.py configs/d2000.yaml                       # or: sbatch sl
 python scripts/evaluate.py runs/d2000                            # flow model + baselines on test knockdowns
 ```
 
+On AWS (one L40S, `g6e.xlarge`; needs `aws login --profile her2` first):
+
+```bash
+scripts/aws/ec2.sh launch                                        # once: key pair, security group, instance
+scripts/aws/ec2.sh push                                          # copy the code over
+scripts/aws/ec2.sh ssh 'bash pertflow/scripts/aws/setup_remote.sh'   # environment and data
+scripts/aws/ec2.sh ssh                                           # then train inside tmux
+scripts/aws/ec2.sh pull d2000                                    # bring a run back
+scripts/aws/ec2.sh stop                                          # it also stops itself after an hour idle
+```
+
 Then open `notebooks/project.ipynb`. It reads `data/processed/replogle_k562` and `runs/d2000`; the
 environment variables `PERTFLOW_DATA`, `PERTFLOW_RUN` and `PERTFLOW_EMB` point it elsewhere.
 

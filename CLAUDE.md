@@ -23,6 +23,8 @@ exploration, visualization, preprocessing, training, evaluation and interpretati
 - **Training runs on AWS for now** (about $100 of credits; `g6e` instances carry an L40S). The
   SLURM script in `slurm/` is for later, once the credits run out. Credits are tight, so stop
   instances when idle and do not start a second GPU run without checking the budget.
+  `scripts/aws/ec2.sh` drives the instance (profile `her2`, us-east-1, the only region with GPU
+  quota: 4 vCPUs, so one `g6e.xlarge` at a time).
 
 ## Layout
 
@@ -35,6 +37,7 @@ scripts/        download_data.sh preprocess.py embed_genes.py benchmark.py
 configs/        d2000.yaml (main run)  smoke.yaml (CPU test)
 notebooks/      project.ipynb (the deliverable)
 docs/sessions/  session reports (see below)
+scripts/aws/    ec2.sh (launch/ssh/push/pull/stop the GPU instance)  setup_remote.sh
 slurm/          train.sbatch
 ```
 

@@ -8,7 +8,12 @@
   default triage labels, single-context domain docs. Config lives in
   [docs/agents/](../agents/) and the `## Agent skills` block of [CLAUDE.md](../../CLAUDE.md).
 - Answered the standing compute question: **AWS credits first** (shared account, Tuhin has
-  access), SLURM only once they run out.
+  access), SLURM only once they run out. Suraj trains (his laptop has the AWS setup); Tuhin takes
+  baselines, analysis and the notebook.
+- Opened GitHub issues #1–#10 for the split, under tracking issue #11, with sub-issues, native
+  blockers, triage labels and `owner:suraj` / `owner:tuhin` labels.
+- Reviewed all code for bugs and speed, fixed what was found (below), and regenerated
+  `data/processed/replogle_k562`.
 
 ## Decisions and why
 
@@ -19,9 +24,63 @@
   and the notebook narrative. One owner for `notebooks/project.ipynb` avoids notebook merge
   conflicts.
 
+## Code review: what changed
+
+- **Leak fixed: highly variable genes were chosen using test-knockdown cells.** Genes now come
+  from control and training cells only, like the PCA. The split is drawn before gene selection;
+  it consumes the RNG first either way, so splits are identical. 118 of 2,000 genes changed
+  (1,882 overlap); knockdowns, split, the 237 marked targets and median effect (2.30) unchanged.
+  Preprocessing: 60 s, 10.2 GB peak.
+- **Batch sampler no longer stalls the GPU.** The OT pairing ran `cdist` on the GPU and copied the
+  cost back every step, which forced the CPU to wait for the previous step to finish. It now
+  pairs on the CPU from `data.pca` (tiny: 8 x 16 x 16) and sends all indices in one pinned,
+  non-blocking copy. Verified the optimal cost is identical to the old code on 200 batches (max
+  relative difference 2e-16); batches differ only in ties from cells drawn twice.
+- **Training loop no longer syncs every step:** the loss accumulates on the GPU and is read at
+  log time only; a non-finite loss now stops the run instead of training on NaNs.
+- **Fused AdamW on CUDA** (train and benchmark), and **EMA as one `_foreach_lerp_`** instead of a
+  kernel per tensor. EMA verified bit-identical to the old version, including after
+  `applied_to`.
+- **Target-gene marker** used to build a mask the size of every token (B x 2000 x 256 floats,
+  ~260 MB per forward at batch 128); it is now one in-place write per cell. Forward identical,
+  gradients within 5e-7.
+- Checked end to end. Real data: a 20-step train, a resume to 30 steps, and evaluation on 6 test
+  knockdowns all ran (with random stand-in embeddings, so those numbers mean nothing). Synthetic,
+  3,000 steps (`runs/smoke_long/config.yaml`), test knockdowns, flow `pearson_delta` (all /
+  strongest quarter):
+
+  | | all | strongest quarter |
+  |---|---|---|
+  | old code, old genes (last session) | 0.73 | 0.85 |
+  | new code, old genes | 0.72 | 0.88 |
+  | new code, leak-free genes | 0.63 | 0.77 |
+  | ridge, either gene set | 0.79 | 0.87 |
+
+  So the code changes are neutral. The drop in the last row comes from the gene set (174 of 200
+  genes shared), on only 12 synthetic test knockdowns, so it is partly noise. Ridge did not move.
+- Looked at and left alone: evaluation throughput (already GPU-bound at 200 cells), fused QKV
+  (negligible), `torch.compile` (decide from `benchmark.py --compile` on the L40S, issue #3).
+
+## AWS
+
+- Account `her2` (645111675470, us-east-1), signed in with `aws login --profile her2` as **root**.
+  Tuhin should get his own IAM user rather than root sign-in.
+- [scripts/aws/ec2.sh](../../scripts/aws/ec2.sh) launches and drives one `g6e.xlarge`: key pair
+  `pertflow` (`~/.ssh/pertflow.pem`), security group `pertflow-ssh` (SSH from the caller's current
+  IP, added on each use), a 100 GB disk, and a CloudWatch alarm that stops the instance after an
+  hour under 3% CPU. [setup_remote.sh](../../scripts/aws/setup_remote.sh) installs uv, the
+  environment (Python 3.11), the data and the preprocessing on the instance.
+- **Quota: 4 vCPUs of on-demand G instances in us-east-1 only** (exactly one g6e.xlarge); 0 in
+  every other region checked and 0 for spot. Spot was within 15% of on-demand anyway (about
+  $1.61–1.80 against $1.86/h), so the scripts use on-demand only.
+- **First launch failed: no g6e.xlarge capacity in any us-east-1 zone.** The launch now tries every
+  zone; a background loop was retrying every 3 minutes.
+
 ## State
 
-- Nothing new run. No ESM2 embeddings yet, no GPU timings, no real training run.
+- No ESM2 embeddings yet, no GPU timings, no real training run. The speed changes are
+  unmeasured on a GPU; `benchmark.py` uses random data and skips the sampler, so the gain shows
+  only in the `cells_per_s` that `train.py` logs.
 - `data/processed/replogle_k562` is 1.2 GB and exists only on Suraj's laptop; any other machine
   regenerates it (download + 48 s preprocessing) or copies it via S3.
 
