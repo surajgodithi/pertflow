@@ -73,15 +73,32 @@
 - **Quota: 4 vCPUs of on-demand G instances in us-east-1 only** (exactly one g6e.xlarge); 0 in
   every other region checked and 0 for spot. Spot was within 15% of on-demand anyway (about
   $1.61–1.80 against $1.86/h), so the scripts use on-demand only.
-- **First launch failed: no g6e.xlarge capacity in any us-east-1 zone.** The launch now tries every
-  zone, then every region in `AWS_REGIONS` with enough quota. A background loop was retrying
-  every 3 minutes.
+- **First launch failed: no g6e.xlarge capacity in any us-east-1 zone.** The launch now tries
+  every zone, then every region in `AWS_REGIONS` with enough quota. A retry loop got capacity on
+  the second attempt, 4 minutes later.
 - Quota increases to 4 vCPUs requested in us-east-2 and us-west-2 (pending); check with
   `scripts/aws/ec2.sh quota`.
+- **Instance `i-037c99370340e16d4`**, g6e.xlarge in us-east-1, launched 2026-12-07 13:01 PT.
+  L40S 46 GB, driver 595, torch 2.15.0+cu132, Python 3.11 env via uv. Disk 97 GB, 50 GB used by
+  the AMI. It stops itself after an hour idle; `scripts/aws/ec2.sh start` brings it back with
+  everything on disk.
+- **Zenodo returns 403 to AWS addresses**, so `download_data.sh` cannot run on the instance. The
+  processed data went to S3 from the laptop instead, and the instance fetched it through
+  presigned URLs (it has no IAM role). Checksums match the laptop. The raw `.h5ad` is not on the
+  instance; preprocess on the laptop if it ever changes.
+- **S3 bucket `s3://pertflow-645111675470`** (private, all public access blocked) holds
+  `processed/replogle_k562/` including `esm2.npz`. Anyone with access to the account pulls it with
+  `aws s3 sync s3://pertflow-645111675470/processed/replogle_k562 data/processed/replogle_k562 --profile her2`.
+
+## Results
+
+- **ESM2 embeddings done** (`facebook/esm2_t33_650M_UR50D`, about a minute on the L40S):
+  1,828 of 1,832 knockdowns have a sequence; 4 get a zero row. Shape (1832, 1280), no NaNs.
+  The "pooler MISSING" warning from transformers is harmless: only `last_hidden_state` is used.
 
 ## State
 
-- No ESM2 embeddings yet, no GPU timings, no real training run. The speed changes are
+- No GPU timings and no real training run yet (benchmark was running at the end). The speed changes are
   unmeasured on a GPU; `benchmark.py` uses random data and skips the sampler, so the gain shows
   only in the `cells_per_s` that `train.py` logs.
 - `data/processed/replogle_k562` is 1.2 GB and exists only on Suraj's laptop; any other machine
@@ -89,8 +106,8 @@
 
 ## Next
 
-1. AWS: check the G-instance vCPU quota (new accounts often have 0 and need a quota request,
-   which can take a day), then launch a `g6e.xlarge`.
-2. On it: download, preprocess, `embed_genes.py`, `benchmark.py`, then start `d2000`.
-3. Tuhin, in parallel: baseline-only evaluation on real data, CORUM in place of the gene-name
-   prefix stand-in, notebook sections 1–3 on real data.
+1. Suraj: read the benchmark (`runs/bench.log` on the instance), set `train.steps` and
+   `compile` in `configs/d2000.yaml` to fit the budget (#3), then start `d2000` in tmux (#4).
+2. Tuhin: pull the data from S3 (above) or regenerate it locally; then #7 (baselines, now
+   unblocked since `esm2.npz` exists), #8 (notebook 1–3), #9 (CORUM).
+3. Tuhin needs repo collaborator access and, ideally, his own IAM user instead of root sign-in.
