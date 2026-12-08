@@ -37,6 +37,11 @@
 
 ## Decisions and why
 
+- **Test plan, fixed by Suraj before any test score was seen:** the headline is the standalone flow
+  `runs/small_10k/step_7500.pt` against ridge on STRING (and ESM2). The partner split and the partner
+  hybrid are secondary, computed from the same test rows and labelled as a rule found on val. Test is
+  scored once.
+
 - **The ridge penalty is chosen by 5-fold CV on training knockdowns only**, for every embedding, so
   val picks nothing but the embedding itself. ESM2 lands on the same alpha (10,000) and the same
   numbers as before, so the yardstick is unchanged.
@@ -273,6 +278,8 @@ in).
   imports the code as it is when it starts. One half-applied edit left `forward` using an attribute
   that did not exist yet; it was fixed within seconds and no run picked it up. Apply each change in
   one edit, and keep old configs working.
+- **AWS had no `g6e.xlarge` capacity** in us-east-1c all afternoon. Changing the instance type is an
+  account change; the permission check blocked it without Suraj's explicit OK.
 - **Battery at 20% halved the speed** (about 5,000 cells/s, and scoring went from 20 s to 4 min per
   checkpoint). Plug in for long queues.
 - **AWS `InsufficientInstanceCapacity`** for `g6e.xlarge`, `g6.xlarge` and `g5.xlarge` in our
@@ -304,16 +311,25 @@ in).
   [partner_split.py](../../scripts/partner_split.py), the `small_*` configs and
   [docs/experiments.md](../experiments.md). Old configs and checkpoints load unchanged.
 - **Not scored:** `small_strength` at 30k (stopped on low battery; 10k and 20k showed no gain).
-- **Test split:** not touched.
+- **Test split: still not scored.** One attempt on the laptop was stopped before it wrote anything
+  (Suraj needed to restart the Mac). On AWS, `g6e.xlarge` had no capacity in us-east-1c from 11:50 to
+  13:47 (12 retries, once a minute). The instance is stopped and still `g6e.xlarge`.
+- **AWS test job:** `aws_test.sh` in the session notes folder
+  (`~/Library/Application Support/Claude/side-session-notes/local_dfb4c1ee-a90e-43b7-83dc-012041efae91/`)
+  retries the start every minute for 8 hours. Once the instance is up, it checks the instance's
+  `meta.json` matches the laptop's (md5 `1b734970…`), uploads the checkpoint, the STRING embedding and
+  CORUM, and scores test. It then runs `partner_split.py --split test`, pulls
+  `runs/small_10k/eval_test_7500/` back, and stops the instance (also if anything fails after start).
 - **GPU instance:** stopped, type `g6e.xlarge`. No GPU time used today.
 
 ## Next
 
+- **Score test once** with `aws_test.sh` (see State), or on the laptop in about a minute:
+  `PYTHONPATH=src python scripts/evaluate.py runs/small_10k --split test --checkpoint step_7500.pt --out runs/small_10k/eval_test_7500`,
+  then `python scripts/partner_split.py runs/small_10k --split test --steps 7500`. If AWS stays full,
+  switching the stopped instance to a CPU type (`m7i.xlarge`, within the 32-vCPU CPU quota) works for
+  scoring but needs Suraj's OK. Then record the test numbers here and in the ledger (#5, #10).
 - **Open for Suraj:**
-  - Which model goes to test: the standalone flow `runs/small_10k/step_7500.pt` (my pick; no rule
-    found on val), or the partner hybrid (flow where a CORUM partner is in training, ridge elsewhere).
-    The hybrid is stronger on val (ed −0.05) but its rule came from val. If both go to test, decide
-    that before scoring either, and score test once (#5, #10).
   - Should the write-up switch the main conditioning to STRING, keeping ESM2 as the comparison? Every
     result today says yes, and the v11 check removes the leakage worry.
   - Whether to try the genome-wide K562 screen (Replogle 2022, ~9,800 knockdowns, same scPerturb

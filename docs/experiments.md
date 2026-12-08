@@ -62,6 +62,9 @@ Not tried yet: the genome-wide K562 screen as training data; RPE1 responses, Dep
 **Final model: `runs/small_10k/step_7500.pt`** (pd 0.240, ed 0.479; vs ridge on STRING pd +0.006, ed −0.028,
 both intervals clear).
 
+**Test plan (fixed before scoring):** headline = this model vs ridge on STRING and ESM2; secondary =
+partner split and partner hybrid from the same rows. Not scored yet (AWS had no capacity on 2026-12-08).
+
 ## Diagnostics (no training)
 
 | what | result | verdict |
