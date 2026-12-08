@@ -7,8 +7,8 @@ session report.
 All scores are on **validation** knockdowns (183, ≤200 cells, `evaluate.py --split val`) unless
 marked. Δ = method − ridge, paired over knockdowns, 95% bootstrap interval; ed = `energy_distance`
 (lower is better), pd = `pearson_delta` (higher is better). Since 2026-12-08 the reference is **ridge on
-STRING 256** (pd 0.234, ed 0.507); before that, ridge on ESM2 (pd 0.169, ed 0.563). The test split has
-never been scored by a model.
+STRING 256** (pd 0.234, ed 0.507); before that, ridge on ESM2 (pd 0.169, ed 0.563). **The test split has
+been scored once, by the final model, on 2026-12-08** (see "Test split" below). Do not score it again.
 
 ## Embeddings (ridge only)
 
@@ -62,8 +62,19 @@ Not tried yet: the genome-wide K562 screen as training data; RPE1 responses, Dep
 **Final model: `runs/small_10k/step_7500.pt`** (pd 0.240, ed 0.479; vs ridge on STRING pd +0.006, ed −0.028,
 both intervals clear).
 
-**Test plan (fixed before scoring):** headline = this model vs ridge on STRING and ESM2; secondary =
-partner split and partner hybrid from the same rows. Not scored yet (AWS had no capacity on 2026-12-08).
+**Test plan (fixed before scoring):** the headline is this model against ridge on STRING and on ESM2.
+The partner split and the partner hybrid, from the same rows, are secondary. Scored once on 2026-12-08,
+on the laptop CPU; results below.
+
+## Test split (scored once, 366 knockdowns, ≤200 cells)
+
+| what | result | verdict | report |
+|---|---|---|---|
+| **final model `small_10k` step 7.5k vs ridge on STRING** | pd 0.280 vs 0.271, ed 0.548 vs 0.593. Δpd +0.009 [+0.005, +0.013], Δpd_de +0.006 [−0.002, +0.015], Δmse_de −0.0055 [−0.0075, −0.0037], Δed −0.045 [−0.059, −0.032]; strongest ¼ Δed −0.164 [−0.208, −0.123] | **wins**: better ed and `mse_de`, means not worse. The gain did not shrink from val (Δed −0.028) | [string-embedding](sessions/2026-12-08-string-embedding.md) |
+| final model vs ridge on ESM2 | Δpd +0.087 [+0.072, +0.102], Δed −0.136 [−0.171, −0.102] | ridge on STRING alone gives +0.078 / −0.091 of that | same |
+| ridge on STRING vs ridge on ESM2 | pd 0.271 vs 0.193, ed 0.593 vs 0.684 | STRING's gain holds on test | same |
+| partner split (rule found on val), 199 with / 167 without | Δed −0.074 [−0.099, −0.052] / −0.010 [−0.020, −0.001]; Δpd +0.016 / +0.001 | most of the gain is on partner knockdowns; the no-partner half gains a little on test (val: tied) | same |
+| hybrid: flow if partner, else ridge (rule found on val) | Δed −0.040 [−0.054, −0.028], Δpd +0.008 | no better than the standalone flow (Δed −0.045) | same |
 
 ## Diagnostics (no training)
 

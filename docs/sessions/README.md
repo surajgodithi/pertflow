@@ -11,8 +11,10 @@ Newest first. Format and expectations are in [CLAUDE.md](../../CLAUDE.md).
   keeps about 80% of the gain, so it is not leakage. The flow on STRING overfits by memorising training
   knockdowns. Final model `runs/small_10k/step_7500.pt` (small, 10k steps) beats ridge on STRING on
   means and energy distance (−0.028), also on v11, but all its gain sits on val knockdowns with a CORUM
-  partner in training; it ties ridge on the rest. Every test is listed in
-  [docs/experiments.md](../experiments.md).
+  partner in training; it ties ridge on the rest. **Test, scored once:** it beats ridge on STRING
+  (pd 0.280 vs 0.271, ed −0.045 [−0.059, −0.032]) and ridge on ESM2 (ed −0.136). The gain is mostly on
+  partner knockdowns, and the partner hybrid is no better than the standalone flow. Every test is listed
+  in [docs/experiments.md](../experiments.md).
 - [2026-12-07 (late night) — Noise ceiling and CPU screen](2026-12-07-cpu-screen.md) — pearson_delta
   ceiling 0.47 vs ridge 0.17 on 183 val knockdowns; latent-1 + conditioning dropout ties ridge on means
   and beats its energy distance early on; as design D on the GPU it fails (stopped at ~3.8k steps).

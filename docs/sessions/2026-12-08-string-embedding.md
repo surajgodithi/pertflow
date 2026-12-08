@@ -34,6 +34,8 @@
   a `cond_embeddings` config key (condition on a different embedding from the drift), and
   `model.drift_cond: norm` (give the network log‖drift‖). New script
   [partner_split.py](../../scripts/partner_split.py).
+- **Evening: scored the final model on test, once.** It beats ridge on STRING (see "Test" under
+  Results). AWS still had no `g6e.xlarge` capacity at 14:20, so Suraj chose to score it on the laptop.
 
 ## Decisions and why
 
@@ -41,6 +43,9 @@
   `runs/small_10k/step_7500.pt` against ridge on STRING (and ESM2). The partner split and the partner
   hybrid are secondary, computed from the same test rows and labelled as a rule found on val. Test is
   scored once.
+- **Test was scored on the laptop CPU, not AWS** (Suraj's call, after about 2.5 hours without
+  capacity). The model is small, so scoring takes about a minute. Every val score was also computed
+  on the laptop CPU, so val and test come from the same device.
 
 - **The ridge penalty is chosen by 5-fold CV on training knockdowns only**, for every embedding, so
   val picks nothing but the embedding itself. ESM2 lands on the same alpha (10,000) and the same
@@ -54,6 +59,71 @@
   that ESM2 only partly knows complex membership. STRING encodes it directly.
 
 ## Results
+
+### Test: the final model, scored once
+
+`runs/small_10k/step_7500.pt` on the 366 test knockdowns, ≤200 cells, on the laptop CPU, from:
+
+```
+PYTHONPATH=src python scripts/evaluate.py runs/small_10k --split test --checkpoint step_7500.pt --out runs/small_10k/eval_test_7500
+PYTHONPATH=src python scripts/evaluate.py runs/baselines --baselines-only --config configs/d2000.yaml --split test --out runs/baselines/eval_test
+python scripts/partner_split.py runs/small_10k --split test --steps 7500
+```
+
+The second command is ridge on ESM2. It reproduces Tuhin's test baselines from
+[2026-12-07-baselines](2026-12-07-baselines.md) exactly. Its mean-shift and no-change rows match
+the first run's exactly, so both runs scored the same cells.
+
+| method | pd | pd_de | mse_de | ed | pd, strongest ¼ | ed, strongest ¼ |
+|---|---|---|---|---|---|---|
+| **flow** | **0.280** | **0.451** | **0.0803** | **0.548** | **0.560** | **1.144** |
+| ridge on STRING (alpha 1e3) | 0.271 | 0.445 | 0.0859 | 0.593 | 0.544 | 1.308 |
+| ridge on ESM2 (alpha 1e4) | 0.193 | 0.344 | 0.1061 | 0.684 | 0.388 | 1.632 |
+| mean shift | 0.140 | 0.264 | 0.1183 | 0.747 | 0.273 | 1.831 |
+| no change | 0.003 | −0.005 | 0.1329 | 0.818 | −0.001 | 2.139 |
+
+**Headline, as planned before scoring:** flow − ridge on STRING, 95% bootstrap intervals over
+knockdowns (`runs/small_10k/eval_test_7500/paired.csv`):
+
+| metric | all 366 | strongest quarter (92) |
+|---|---|---|
+| `pearson_delta` | +0.009 [+0.005, +0.013] | +0.016 [+0.004, +0.029] |
+| `pearson_delta_de` | +0.006 [−0.002, +0.015] | +0.001 [−0.016, +0.017] |
+| `mse_de` | −0.0055 [−0.0075, −0.0037] | −0.019 [−0.026, −0.013] |
+| `energy_distance` | −0.045 [−0.059, −0.032] | −0.164 [−0.208, −0.123] |
+
+Against ridge on ESM2, the flow gains +0.087 [+0.072, +0.102] in pd, −0.026 in `mse_de` and −0.136
+[−0.171, −0.102] in ed. Ridge on STRING alone accounts for +0.078 of the pd gain and −0.091 of the ed
+gain.
+
+- **The win rule is met on test.** The flow beats ridge on STRING on `energy_distance` and `mse_de`
+  with intervals clear of zero, and does not lose on means: pd is better and `pearson_delta_de` is
+  tied.
+- **The gain did not shrink from val to test:** Δed −0.045 against −0.028 on val, and Δpd +0.009
+  against +0.006. Every method scores higher on test than on val (ridge on STRING: pd 0.271 vs
+  0.234), so the test knockdowns are easier on average. The paired differences are the comparable
+  numbers.
+
+**Secondary, a rule found on val:** the partner split, from `runs/small_10k/eval_test_7500_partner.txt`.
+199 test knockdowns have a CORUM partner in training; 167 do not.
+
+| metric | partner (199) | no partner (167) | hybrid (all 366) |
+|---|---|---|---|
+| `pearson_delta` | +0.016 [+0.009, +0.022] | +0.001 [−0.005, +0.007] | +0.008 [+0.005, +0.012] |
+| `pearson_delta_de` | +0.016 [+0.005, +0.028] | −0.006 [−0.019, +0.008] | +0.009 [+0.003, +0.015] |
+| `mse_de` | −0.0090 [−0.0125, −0.0059] | −0.0013 [−0.0025, −0.0001] | −0.0049 [−0.0069, −0.0032] |
+| `energy_distance` | −0.074 [−0.099, −0.052] | −0.010 [−0.020, −0.001] | −0.040 [−0.054, −0.028] |
+
+- **The partner finding replicates:** most of the gain sits on knockdowns with a partner in training
+  (ed −0.074 against −0.010).
+- **On test, the no-partner half gains a little.** On val it tied: +0.004 [−0.012, +0.022]. On test it
+  gains −0.010 in ed and −0.0013 in `mse_de`, both clear of zero, with pd tied.
+- **So the hybrid is no better than the standalone flow on test:** ed −0.040 against −0.045, pd
+  +0.008 against +0.009. Only `pearson_delta_de` is a little higher (+0.009 against +0.006), within
+  noise. Falling back to ridge on the no-partner half gives up that small gain. The standalone
+  headline, fixed before scoring, was the right choice.
+
+### Ridge on STRING vs ESM2 (val)
 
 Val, 183 knockdowns, ≤200 cells, from these commands (where `D=data/processed/replogle_k562`):
 
@@ -278,8 +348,9 @@ in).
   imports the code as it is when it starts. One half-applied edit left `forward` using an attribute
   that did not exist yet; it was fixed within seconds and no run picked it up. Apply each change in
   one edit, and keep old configs working.
-- **AWS had no `g6e.xlarge` capacity** in us-east-1c all afternoon. Changing the instance type is an
-  account change; the permission check blocked it without Suraj's explicit OK.
+- **AWS had no `g6e.xlarge` capacity** in us-east-1c all afternoon (11:50 to 14:20). Changing the
+  instance type is an account change; the permission check blocked it without Suraj's explicit OK.
+  Test was scored on the laptop instead.
 - **Battery at 20% halved the speed** (about 5,000 cells/s, and scoring went from 20 s to 4 min per
   checkpoint). Plug in for long queues.
 - **AWS `InsufficientInstanceCapacity`** for `g6e.xlarge`, `g6.xlarge` and `g5.xlarge` in our
@@ -311,24 +382,27 @@ in).
   [partner_split.py](../../scripts/partner_split.py), the `small_*` configs and
   [docs/experiments.md](../experiments.md). Old configs and checkpoints load unchanged.
 - **Not scored:** `small_strength` at 30k (stopped on low battery; 10k and 20k showed no gain).
-- **Test split: still not scored.** One attempt on the laptop was stopped before it wrote anything
-  (Suraj needed to restart the Mac). On AWS, `g6e.xlarge` had no capacity in us-east-1c from 11:50 to
-  13:47 (12 retries, once a minute). The instance is stopped and still `g6e.xlarge`.
-- **AWS test job:** `aws_test.sh` in the session notes folder
-  (`~/Library/Application Support/Claude/side-session-notes/local_dfb4c1ee-a90e-43b7-83dc-012041efae91/`)
-  retries the start every minute for 8 hours. Once the instance is up, it checks the instance's
-  `meta.json` matches the laptop's (md5 `1b734970…`), uploads the checkpoint, the STRING embedding and
-  CORUM, and scores test. It then runs `partner_split.py --split test`, pulls
-  `runs/small_10k/eval_test_7500/` back, and stops the instance (also if anything fails after start).
+- **Test split: scored once, on 2026-12-08 at about 14:20, on the laptop CPU. Do not rescore it.**
+  The outputs are local and gitignored, and not yet in S3:
+  - `runs/small_10k/eval_test_7500/` (`per_pert.csv`, `summary.csv`, `paired.csv`, `deltas.npz`,
+    `cells.npz`), with `runs/small_10k/eval_test_7500.log` and `runs/small_10k/eval_test_7500_partner.txt`;
+  - `runs/baselines/eval_test/`: ridge on ESM2, mean shift and no change, the same as Tuhin's copy.
+  - Earlier attempts: one on the laptop was stopped before it wrote anything (Suraj needed to restart
+    the Mac). On AWS, `g6e.xlarge` had no capacity in us-east-1c from 11:50 to 14:20, with more than
+    40 retries. The retry job (`aws_test.sh` in the cpu-screen session's notes folder) was stopped
+    when Suraj chose the laptop; it is no longer needed.
 - **GPU instance:** stopped, type `g6e.xlarge`. No GPU time used today.
 
 ## Next
 
-- **Score test once** with `aws_test.sh` (see State), or on the laptop in about a minute:
-  `PYTHONPATH=src python scripts/evaluate.py runs/small_10k --split test --checkpoint step_7500.pt --out runs/small_10k/eval_test_7500`,
-  then `python scripts/partner_split.py runs/small_10k --split test --steps 7500`. If AWS stays full,
-  switching the stopped instance to a CPU type (`m7i.xlarge`, within the 32-vCPU CPU quota) works for
-  scoring but needs Suraj's OK. Then record the test numbers here and in the ledger (#5, #10).
+- **Test is done:** scored once, with the numbers in Results, in the ledger and on #5 and #10.
+  - Upload `runs/small_10k/eval_test_7500/` and `runs/baselines/eval_test/` to S3 for Tuhin (#5's
+    done-when).
+  - The notebook reads `RUN_DIR / "eval_test"`, so either point it at `eval_test_7500` or copy the
+    folder to `runs/small_10k/eval_test/`.
+- **Write-up (#10):** the headline is the standalone flow against ridge on STRING and on ESM2, overall
+  and on the strongest quarter. The partner split goes beside it, labelled as a rule found on val. On
+  test the hybrid does not beat the standalone flow.
 - **Open for Suraj:**
   - Should the write-up switch the main conditioning to STRING, keeping ESM2 as the comparison? Every
     result today says yes, and the v11 check removes the leakage worry.
@@ -337,7 +411,7 @@ in).
     is the limit found today. It needs its own controls per screen and the split kept by gene. It is
     hours of download and preprocessing (~2M cells), with eight days to the deadline.
 - **Notebook (Tuhin):** section 6 can show the flow beside ridge on the partner split; per-knockdown
-  scores are in `runs/small_10k/eval_val_7500/per_pert.csv`. The leakage table and the v11 flow check
+  scores are in `runs/small_10k/eval_test_7500/per_pert.csv` (val: `eval_val_7500/`). The leakage table and the v11 flow check
   belong beside it.
 - **Overfitting ideas not yet tried** (check [docs/experiments.md](../experiments.md) first):
   - embedding noise sd 1.0 with the 10k schedule;
