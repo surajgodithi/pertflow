@@ -1,4 +1,4 @@
-# 2026-12-08 — STRING embedding beats ESM2 for ridge
+# 2026-12-08 — STRING embedding beats ESM2; the flow beats ridge on it
 
 ## What happened
 
@@ -61,6 +61,34 @@ For scale:
 - The energy-distance gain is more than three times what the flow model's correction to ridge
   achieved in the CPU screen (−0.015).
 
+### The flow on STRING
+
+Screen winner (latent-1, conditioning dropout 0.5) with STRING feeding both the ridge drift and the
+conditioning, [screen_C_p50_string.yaml](../../configs/screen_C_p50_string.yaml), 10k steps on
+CPU (about 10 min). Scored with `scripts/evaluate.py <run> --split val --checkpoint step_<n>.pt`;
+the reference is ridge on STRING. Values are flow − ridge, with 95% bootstrap intervals:
+
+| step | pearson_delta | mse_de | energy_distance | ed, strongest ¼ |
+|---|---|---|---|---|
+| 2,500 | −0.005 [−0.008, −0.002] | −0.000 | −0.006 [−0.015, +0.003] | −0.062 |
+| 5,000 | +0.001 [−0.004, +0.005] | −0.002 [−0.003, −0.000] | −0.017 [−0.030, −0.006] | −0.080 |
+| **7,500** | **+0.006 [−0.001, +0.012]** | **−0.004 [−0.007, −0.001]** | **−0.024 [−0.048, −0.001]** | **−0.121** |
+| 10,000 | +0.005 [−0.003, +0.014] | −0.004 [−0.008, −0.000] | −0.017 [−0.053, +0.016] | −0.151 |
+
+- **Step 7,500 is the best model so far.** It meets the win rule against ridge on STRING: means
+  tied, `mse_de` and `energy_distance` better. Its absolute `pearson_delta` is 0.240, against 0.169
+  for the original ridge on ESM2. `pearson_delta_de` is slightly lower than ridge's (−0.007), but
+  within noise.
+- **With ESM2, the flow's advantage peaked at step 2,500 and then decayed. With STRING it grows
+  through step 7,500.**
+- **Training longer does not help.** [latent1_string_30k.yaml](../../configs/latent1_string_30k.yaml)
+  is the same model with a 30k-step schedule (about 15 min on CPU). Overall `energy_distance` vs
+  ridge was −0.017 at 5k, −0.016 at 10k, +0.011 at 20k and +0.051 at 30k, so the advantage is gone
+  by 20k. The strongest quarter keeps its gain (−0.12) and `mse_de` stays better, but intervals
+  widen. The 10k run's late gains came from the learning rate decaying, not from more steps; with
+  about 1,600 training knockdowns, the useful budget is roughly 5–10k steps.
+- **A long GPU run of this model is not worth the credits.** It trains in minutes on CPU.
+
 ## What broke
 
 - `RidgeOnEmbedding` cannot take an empty validation set. With a single alpha there is nothing to
@@ -72,6 +100,8 @@ For scale:
   - STRING raw files in `data/raw/string/`, about 100 MB.
   - Embeddings `data/processed/replogle_k562/string_400_{64,128,256,512}.npz`.
   - Outputs in `runs/embeddings/` and `runs/embeddings512/`.
+  - Flow runs `runs/screen_C_p50_string/` (best: `step_7500.pt`) and `runs/latent1_string_30k/`,
+    with `eval_val_<n>/` for each scored checkpoint.
   - Tuhin can regenerate all of these with the two commands above, plus the download URLs in the
     `embed_string.py` docstring.
 - **Unmapped genes:** 10 of the 1,832 knockdowns are old gene symbols that STRING lacks (GARS,
@@ -80,13 +110,22 @@ For scale:
 
 ## Next
 
-- **The headline baseline should become ridge on STRING** (0.234), not ridge on ESM2. The flow must
-  beat that.
-- **Rerun the CPU screen winner** (latent-1, conditioning dropout 0.5) with
-  `embeddings: …/string_400_256.npz`. Its drift table then comes from the STRING ridge, so the
-  question is whether the flow still adds `energy_distance` on top.
-- **Notebook:** the ESM2-vs-STRING comparison belongs in the interpretation section, linked to the
-  CORUM finding.
-- **Open for Suraj:** the project's framing is "ESM2 makes held-out knockdowns possible". STRING
-  works better but only covers genes in the network. Should the write-up switch the main
-  conditioning to STRING, or keep ESM2 as the main model and present STRING as the finding?
+- **The headline baseline is now ridge on STRING** (0.234), not ridge on ESM2. The flow is scored
+  against it.
+- **Leakage check, before the write-up relies on STRING:**
+  - STRING v12 (2023) text-mines papers published after Replogle 2022.
+  - Rerun `compare_embeddings.py` with an embedding built from STRING v11 (2019), or from v12
+    without the text-mining channel. If the gain holds, say so in the notebook.
+- **Optional capacity test:** latent-64 with STRING at 10k steps. Overfitting is already the limit
+  at latent-1, so expect little.
+- **Other gene descriptions** to try with `compare_embeddings.py`, in order:
+  - RPE1 knockdown responses (Replogle 2022, same lab);
+  - DepMap co-essentiality;
+  - GO or Reactome;
+  - GenePT.
+- **Notebook:**
+  - The model is `runs/screen_C_p50_string/step_7500.pt`.
+  - The ESM2-vs-STRING comparison goes in the interpretation section, linked to the CORUM finding.
+  - The test split is scored once, at the end.
+- **Open for Suraj:** the project's framing is "ESM2 makes held-out knockdowns possible". Should the
+  write-up switch the main conditioning to STRING, keeping ESM2 as the comparison?

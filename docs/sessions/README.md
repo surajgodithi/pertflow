@@ -4,7 +4,8 @@ Newest first. Format and expectations are in [CLAUDE.md](../../CLAUDE.md).
 
 - [2026-12-08 — STRING embedding](2026-12-08-string-embedding.md) — ridge on a STRING network
   embedding beats ridge on ESM2 on every metric (val pearson_delta 0.234 vs 0.169, +0.065
-  [+0.047, +0.082]); the conditioning, not the model, was the bottleneck. Instance confirmed stopped.
+  [+0.047, +0.082]); the conditioning, not the model, was the bottleneck. On STRING the latent-1 flow
+  beats ridge at 7.5k steps (energy distance −0.024, means tied); training longer overfits.
 - [2026-12-07 (late night) — Noise ceiling and CPU screen](2026-12-07-cpu-screen.md) — pearson_delta
   ceiling 0.47 vs ridge 0.17 on 183 val knockdowns; latent-1 + conditioning dropout ties ridge on means
   and beats its energy distance early on; as design D on the GPU it fails (stopped at ~3.8k steps).
