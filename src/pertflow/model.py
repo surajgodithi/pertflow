@@ -16,6 +16,16 @@ The drift sets a fixed term added to the network's output, v(x, t | p) = d(p) + 
 cond_dropout (default 0 = off) is the probability, in training only, that a cell's knockdown
 conditioning (h and the context tokens) is swapped for a learned null. The drift is never dropped.
 
+drift_cond (default "none") gives the network the predicted strength of the knockdown, log |d(p)|, the
+norm of its ridge drift, through a small MLP added to the conditioning. It is never dropped, so the
+shared (null) field can scale the cell-level change to the knockdown's strength instead of applying
+one size to all. A training knockdown's drift row is out-of-fold, so the strength it sees is as noisy
+as a held-out knockdown's; and one scalar cannot key a memorised response to one knockdown.
+
+cond_scale (attribute, default 1, inference only) blends the conditional velocity toward the learned
+null, v_null + s * (v_cond - v_null), as in classifier-free guidance; s < 1 shrinks the
+knockdown-specific correction. evaluate.py sets it with --cond-scale.
+
 cond_noise (default 0 = off) is the standard deviation of Gaussian noise added, in training only,
 to each cell's layer-normalised knockdown embedding. It blurs the exact embedding, so the network
 cannot key a memorised response to one training knockdown, only to a neighbourhood of embeddings.
@@ -115,12 +125,14 @@ class VelocityField(nn.Module):
                  tokenizer: str = "gene", n_latent_tokens: int = 64, dim: int = 256, depth: int = 6,
                  heads: int = 8, n_pert_tokens: int = 4, mlp_ratio: float = 4.0,
                  grad_checkpoint: bool = False, drift: str = "none", drift_table: np.ndarray | None = None,
-                 cond_dropout: float = 0.0, cond_noise: float = 0.0):
+                 cond_dropout: float = 0.0, cond_noise: float = 0.0, drift_cond: str = "none"):
         super().__init__()
         if tokenizer not in ("gene", "latent"):
             raise ValueError(f"unknown tokenizer {tokenizer!r}")
         if drift not in ("none", "ridge"):
             raise ValueError(f"unknown drift {drift!r}")
+        if drift_cond not in ("none", "norm") or (drift_cond != "none" and drift != "ridge"):
+            raise ValueError(f"drift_cond {drift_cond!r} needs drift: ridge")
         self.tokenizer, self.n_genes, self.dim = tokenizer, n_genes, dim
         self.grad_checkpoint = grad_checkpoint
 
@@ -139,10 +151,16 @@ class VelocityField(nn.Module):
 
         self.pert_encoder = PerturbationEncoder(n_perts, dim, n_pert_tokens, pert_table, cond_noise)
         self.cond_dropout = cond_dropout
+        self.cond_scale = 1.0  # inference only; needs the null from cond_dropout to be anything else
         if cond_dropout > 0:
             self.null_h = nn.Parameter(torch.zeros(dim))
             self.null_context = nn.Parameter(0.02 * torch.randn(n_pert_tokens, dim))
         self.time_mlp = nn.Sequential(nn.Linear(dim, dim), nn.SiLU(), nn.Linear(dim, dim))
+        self.drift_mlp = None
+        if drift_cond == "norm":
+            self.drift_mlp = nn.Sequential(nn.Linear(1, dim), nn.SiLU(), nn.Linear(dim, dim))
+            nn.init.zeros_(self.drift_mlp[-1].weight)
+            nn.init.zeros_(self.drift_mlp[-1].bias)
         self.blocks = nn.ModuleList([Block(dim, heads, mlp_ratio) for _ in range(depth)])
         self.final_norm = nn.LayerNorm(dim, elementwise_affine=False)
         self.final_ada = nn.Sequential(nn.SiLU(), nn.Linear(dim, 2 * dim))
@@ -182,7 +200,24 @@ class VelocityField(nn.Module):
             drop = torch.rand(len(pert), device=h.device) < self.cond_dropout
             h = torch.where(drop[:, None], self.null_h, h)
             context = torch.where(drop[:, None, None], self.null_context, context)
-        cond = self.time_mlp(timestep_embedding(t, self.dim)) + h
+        base = self.time_mlp(timestep_embedding(t, self.dim))
+        if self.drift_mlp is not None:
+            base = base + self.drift_mlp(torch.log(self.drift[pert].norm(dim=-1, keepdim=True) + 1e-3))
+        v = self._field(x, base, h, context, target)
+        if not self.training and self.cond_scale != 1.0:
+            # Blend toward the learned null: v_null + s * (v_cond - v_null). s = 0 drops the
+            # knockdown conditioning and keeps only the drift and the shared, unconditioned field.
+            null_h = self.null_h.expand_as(h)
+            null_context = self.null_context.expand_as(context)
+            v_null = self._field(x, base, null_h, null_context, target)
+            v = v_null + self.cond_scale * (v - v_null)
+        return v if self.drift is None else v + self.drift[pert]
+
+    def _field(self, x: torch.Tensor, base: torch.Tensor, h: torch.Tensor, context: torch.Tensor,
+               target: torch.Tensor | None) -> torch.Tensor:
+        """The network's output, given `base` (time, plus strength with drift_cond) and the knockdown
+        conditioning h and context."""
+        cond = base + h
         tokens = self.tokenize(x, target)
         for block in self.blocks:
             if self.grad_checkpoint and self.training:
@@ -190,8 +225,7 @@ class VelocityField(nn.Module):
             else:
                 tokens = block(tokens, cond, context)
         shift, scale = self.final_ada(cond).chunk(2, dim=-1)
-        v = self.detokenize(modulate(self.final_norm(tokens), shift, scale))
-        return v if self.drift is None else v + self.drift[pert]
+        return self.detokenize(modulate(self.final_norm(tokens), shift, scale))
 
 
 def build_model(cfg: dict, n_genes: int, n_perts: int, pert_table: np.ndarray | None,

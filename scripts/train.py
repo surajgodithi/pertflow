@@ -44,7 +44,9 @@ if cfg["model"].get("drift", "none") == "ridge":
     train_perts = data.perts_in("train")
     drift, alpha = cross_fitted_ridge(table, train_perts, mean_deltas(data, train_perts), seed=tc["seed"])
     print(f"ridge drift: alpha {alpha:g}, chosen on 5-fold cross-fitted training knockdowns")
-model = build_model(cfg["model"], data.n_genes, len(data.perts), table, drift).to(device)
+# cond_embeddings (optional): what the network is conditioned on, when it differs from the drift's
+cond_table = load_pert_embeddings(cfg["cond_embeddings"], data.perts)[0] if cfg.get("cond_embeddings") else table
+model = build_model(cfg["model"], data.n_genes, len(data.perts), cond_table, drift).to(device)
 print(f"{sum(p.numel() for p in model.parameters()) / 1e6:.2f}M parameters on {device}")
 
 ema = EMA(model, tc["ema"])

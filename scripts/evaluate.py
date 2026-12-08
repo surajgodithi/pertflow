@@ -38,6 +38,8 @@ parser.add_argument("--ode-method", default="midpoint")
 parser.add_argument("--keep-cells", type=int, default=8, help="save cells for this many of the strongest knockdowns")
 parser.add_argument("--ceiling", action="store_true", help="also compute the split-half noise ceiling")
 parser.add_argument("--out", help="output directory; default <run_dir>/eval_<split>")
+parser.add_argument("--cond-scale", type=float, default=1.0,
+                    help="blend the knockdown conditioning toward the learned null (0 = none, 1 = as trained)")
 args = parser.parse_args()
 
 run_dir = Path(args.run_dir)
@@ -52,9 +54,11 @@ if not args.baselines_only:
     if not ckpt_path.exists():
         ckpt_path = run_dir / "last.pt"
     ckpt = torch.load(ckpt_path, map_location=device, weights_only=False)
-    model = build_model(cfg["model"], data.n_genes, len(data.perts), emb).to(device)
+    cond_emb = load_pert_embeddings(cfg["cond_embeddings"], data.perts)[0] if cfg.get("cond_embeddings") else emb
+    model = build_model(cfg["model"], data.n_genes, len(data.perts), cond_emb).to(device)
     model.load_state_dict({k: v.to(model.state_dict()[k].dtype) for k, v in ckpt["ema"].items()})
     model.eval()
+    model.cond_scale = args.cond_scale
     print(f"loaded EMA weights from {ckpt_path} (step {ckpt['step']})")
     predictors["flow"] = flow_predictor(model, data, device, steps=args.ode_steps, method=args.ode_method,
                                         amp=cfg["train"]["amp"])

@@ -1,0 +1,42 @@
+# small_10k.yaml on STRING v11 (January 2019, before the screen) for both the drift and the conditioning,
+# to check that the flow's win over ridge does not depend on post-2022 STRING.
+data_dir: data/processed/replogle_k562
+embeddings: data/processed/replogle_k562/string_v11.0_400_256.npz
+run_dir: runs/small_10k_v11
+
+model:
+  tokenizer: latent
+  n_latent_tokens: 1
+  dim: 128
+  depth: 3
+  heads: 4
+  n_pert_tokens: 4
+  pert_encoding: esm
+  grad_checkpoint: false
+  drift: ridge
+  cond_dropout: 0.5
+
+train:
+  steps: 10000
+  perts_per_batch: 4
+  cells_per_pert: 32
+  lr: 3.0e-4
+  weight_decay: 0.01
+  warmup: 2000
+  grad_clip: 1.0
+  sigma: 0.05
+  ema: 0.999
+  ot: true
+  amp: none
+  compile: false
+  log_every: 500
+  ckpt_every: 2500
+  keep_every: 2500
+  seed: 0
+
+eval:
+  every: 2500
+  val_perts: 32
+  cells: 64
+  ode_steps: 10
+  ode_method: midpoint
