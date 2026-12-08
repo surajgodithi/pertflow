@@ -134,5 +134,7 @@ while step < tc["steps"]:
         tic = time.time()
     if step % tc["ckpt_every"] == 0 or step == tc["steps"]:
         save(run_dir / "last.pt")
+    if tc.get("keep_every") and step % tc["keep_every"] == 0:
+        save(run_dir / f"step_{step}.pt")
 
 print(f"done: best validation pearson_delta {best:.4f}")
