@@ -84,15 +84,30 @@ regularises it, so it memorises noise that does not transfer through ESM2.
 - Instance `i-037c99370340e16d4` stopped.
 - Local only (gitignored): `data/synthetic300`, `runs/synth_*`, `runs/synth300_*`, `runs/real_check`.
 
-## Next
+## Diagnosis (agreed with Suraj)
 
-- **Decide the next design with Suraj.** Neither flow run beats mean shift on validation means; on
-  real data the network's knockdown-specific output does not transfer through ESM2. Options:
-  - drop the knockdown conditioning from `f` (ridge supplies the means, `f` models only the
-    shared spread of cells): means equal ridge by construction, so the question becomes
-    whether energy distance beats ridge's 0.724;
-  - condition `f` on `d(p)` instead of ESM2, so the correction inherits ridge's smoothness;
-  - regularise the correction (dropout on the knockdown conditioning, lower lr).
-  The cheapest test of each is a short run: validation at 5,000 steps has been decisive both times.
-- For the write-up (#10), the current honest result is: ridge > mean shift > ridge+flow > plain
-  flow on means, with both flow runs as ablations.
+Mostly an information problem, not an architecture one. A typical knockdown moves a gene's mean by
+about 0.05; single cells vary by about 0.5, so a training knockdown's mean from ~150 cells carries
+noise of ~0.04 per gene, as large as the effect, and validation's 64-cell "truth" is mostly noise
+for weak knockdowns. The only information about an unseen knockdown is its ESM2 embedding, which
+only partly encodes function (CORUM: AUC 0.63); ridge already takes the linear part of it from
+1,283 noisy points. A better cell architecture cannot add information the conditioning lacks.
+What the flow can add is the *shape* of the response (cell-level spread), which ridge cannot
+model. The synthetic check misled because its effects are far stronger relative to cell noise.
+
+## Next (agreed with Suraj)
+
+1. **Noise ceiling and a better yardstick, laptop only.** Split-half `pearson_delta` of each
+   validation knockdown's cells (the best any model can reach), and rescore ridge / mean shift on
+   **all 183 validation knockdowns** with up to 200 cells, with paired per-knockdown differences,
+   to see whether 0.05 vs 0.07 vs 0.114 differences exceed the noise.
+2. **Screen three designs on laptop CPU with the cheap model** (`tokenizer: latent`,
+   `n_latent_tokens: 1`) on real data, each against the current ESM2-conditioned drift as control:
+   - **A** ridge supplies the means; `f` gets no knockdown conditioning (models the shared spread);
+   - **B** `f` conditioned on `d(p)` (the drift row) instead of ESM2;
+   - **C** regularised correction (dropout of the knockdown conditioning, lower lr).
+   Three agents in separate worktrees, one design each. Judge on the 183 validation knockdowns:
+   means (vs ridge) and `energy_distance` (vs ridge's).
+3. **Only the winner goes to the GPU** with design D (`tokenizer: gene`).
+4. For the write-up (#10), the current honest result is: ridge > mean shift > ridge+flow > plain
+   flow on means, with both flow runs as ablations.
