@@ -2,6 +2,9 @@
 
 Newest first. Format and expectations are in [CLAUDE.md](../../CLAUDE.md).
 
+- [2026-12-08 — STRING vs ESM2 in section 6](2026-12-08-string-section-6.md) — notebook now compares
+  the two embeddings; STRING puts a complex partner nearest for 70% vs 31%, and its ridge gain comes
+  from knockdowns with a partner in training (+0.113 vs +0.016).
 - [2026-12-08 — STRING embedding](2026-12-08-string-embedding.md) — ridge on a STRING network
   embedding beats ridge on ESM2 on every metric (val pearson_delta 0.234 vs 0.169, +0.065
   [+0.047, +0.082]); the conditioning, not the model, was the bottleneck. On STRING the latent-1 flow
