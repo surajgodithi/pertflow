@@ -4,7 +4,7 @@
 #   scripts/evaluate.py <run_dir> --split val --checkpoint step_<n>.pt --out <run_dir>/eval_val_<n>
 data_dir: data/processed/replogle_k562
 embeddings: data/processed/replogle_k562/esm2.npz
-run_dir: /Users/surajgodithi/Documents/Projects/flowmatching-pertubation/runs/screen_C_p50_wd01
+run_dir: runs/screen_C_p50_wd01
 
 model:
   tokenizer: latent

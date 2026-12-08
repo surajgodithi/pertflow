@@ -1,0 +1,43 @@
+# Design D with the CPU screen's winner: conditioning dropout 0.5 and lr 1e-4 (docs/sessions/2026-12-07-cpu-screen.md).
+# The gain over ridge is early, so keep a checkpoint every 1,000 steps and score each with the full yardstick:
+#   scripts/evaluate.py runs/d2000_dropout --split val --checkpoint step_<n>.pt --out runs/d2000_dropout/eval_val_<n> --ode-steps 10
+data_dir: data/processed/replogle_k562
+embeddings: data/processed/replogle_k562/esm2.npz
+run_dir: runs/d2000_dropout
+
+model:
+  tokenizer: gene          # gene (one token per gene) | latent (n_latent_tokens learned tokens)
+  n_latent_tokens: 64      # used only by the latent tokenizer
+  dim: 256
+  depth: 6
+  heads: 8
+  n_pert_tokens: 4
+  pert_encoding: esm       # esm | onehot (one-hot cannot generalise to unseen knockdowns)
+  grad_checkpoint: false   # trade compute for memory if a larger batch does not fit
+  drift: ridge
+  cond_dropout: 0.5        # the screen's winner: ties ridge on means and beats its energy distance, early on
+
+train:
+  steps: 20000             # about 1.7 h on the L40S; the screen's gain was gone by 10,000 CPU steps
+  perts_per_batch: 4       # 4 x 32 rather than 8 x 16: less noise in each knockdown's batch mean
+  cells_per_pert: 32
+  lr: 1.0e-4               # held the gain over 2,500-5,000 steps in the screen, vs 2,500 only at 3e-4
+  weight_decay: 0.01
+  warmup: 2000
+  grad_clip: 1.0
+  sigma: 0.05              # noise around the straight path, in log-expression units
+  ema: 0.999
+  ot: true                 # optimal transport pairing of control and perturbed cells
+  amp: bf16
+  compile: true            # 1.55x faster on the L40S (423 vs 273 cells/s), and less memory
+  log_every: 100
+  ckpt_every: 1000
+  keep_every: 1000
+  seed: 0
+
+eval:
+  every: 2500
+  val_perts: 32
+  cells: 64
+  ode_steps: 10
+  ode_method: midpoint
