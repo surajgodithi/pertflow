@@ -2,6 +2,9 @@
 
 Newest first. Format and expectations are in [CLAUDE.md](../../CLAUDE.md).
 
+- [2026-12-08 — Write-up of the final model (#10)](2026-12-08-write-up.md) — notebook rewritten
+  around the STRING flow; sections 4, 5 and 7 written; whole notebook runs top to bottom; retrain
+  of `small_10k` reproduces the scored model on val.
 - [2026-12-08 — STRING vs ESM2 in section 6, leakage check](2026-12-08-string-section-6.md) — notebook now compares
   the two embeddings; STRING puts a complex partner nearest for 70% vs 31%, and its ridge gain comes
   from knockdowns with a partner in training (+0.113 vs +0.016). Leakage check: STRING v11 (2019)

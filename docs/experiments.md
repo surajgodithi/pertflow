@@ -57,6 +57,7 @@ Not tried yet: the genome-wide K562 screen as training data; RPE1 responses, Dep
 | width 128, depth 3, conditioned on STRING 64, drift on 256 (`small_cond64`, new `cond_embeddings` key) | −0.012 / −0.001 / +0.002 | worse: loses on means (pd −0.006 to −0.009), still degrades on no-partner | same |
 | width 128, depth 3, network also sees predicted strength log‖drift‖ (`small_strength`, new `drift_cond: norm`) | −0.018 / −0.019 / not scored | no help: its null field still hurts no-partner (+0.017 at 10k vs +0.019 without) | same |
 | **final config on STRING v11** (`small_10k_v11`), ed at 5k / 7.5k / 10k vs ridge on v11 | −0.021 / −0.033 / −0.036 | win holds on the 2019 network; pd +0.006 at 7.5k, intervals clear | same |
+| **retrain of `small_10k` on Tuhin's laptop** (same config, seed 0), val at 7.5k | Δed −0.0277 [−0.052, −0.009], Δmse_de −0.0037 | reproduces Suraj's −0.028; gives the notebook its `log.jsonl` | [write-up](sessions/2026-12-08-write-up.md) |
 | width 128, depth 3, no cond dropout (`small_nodrop`) | −0.032 / −0.018 / +0.005 | best pd (+0.017 at 30k) but memorises fastest: no-partner ed +0.027 / +0.074 / +0.103 | same |
 
 **Final model: `runs/small_10k/step_7500.pt`** (pd 0.240, ed 0.479; vs ridge on STRING pd +0.006, ed −0.028,
