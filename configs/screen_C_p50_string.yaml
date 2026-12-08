@@ -1,0 +1,45 @@
+# CPU screen of flow designs on real data with the cheap model (latent tokenizer, one token).
+# Screen winner (conditioning dropout 0.5) with the STRING network embedding in place of ESM2:
+# both the ridge drift and the conditioning come from STRING.
+# Each run is about 10 min on 3 laptop CPU threads. Score checkpoints with
+#   scripts/evaluate.py <run_dir> --split val --checkpoint step_<n>.pt --out <run_dir>/eval_val_<n>
+data_dir: data/processed/replogle_k562
+embeddings: data/processed/replogle_k562/string_400_256.npz
+run_dir: runs/screen_C_p50_string
+
+model:
+  tokenizer: latent
+  n_latent_tokens: 1
+  dim: 256
+  depth: 6
+  heads: 8
+  n_pert_tokens: 4
+  pert_encoding: esm
+  grad_checkpoint: false
+  drift: ridge
+  cond_dropout: 0.5
+
+train:
+  steps: 10000
+  perts_per_batch: 4
+  cells_per_pert: 32
+  lr: 3.0e-4
+  weight_decay: 0.01
+  warmup: 2000
+  grad_clip: 1.0
+  sigma: 0.05
+  ema: 0.999
+  ot: true
+  amp: none
+  compile: false
+  log_every: 500
+  ckpt_every: 2500
+  keep_every: 2500         # also keep step_<n>.pt, to score the trajectory with the full yardstick
+  seed: 0
+
+eval:
+  every: 2500
+  val_perts: 32
+  cells: 64
+  ode_steps: 10
+  ode_method: midpoint
