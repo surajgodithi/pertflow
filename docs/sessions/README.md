@@ -2,6 +2,8 @@
 
 Newest first. Format and expectations are in [CLAUDE.md](../../CLAUDE.md).
 
+- [2026-12-07 (night) — Ridge drift](2026-12-07-ridge-drift.md) — flow now learns a correction to
+  cross-fitted ridge; beats ridge on 300 synthetic knockdowns; new `runs/d2000` training.
 - [2026-12-07 (evening) — Main run stopped](2026-12-07-plain-flow-run.md) — plain flow stayed
   below mean shift for 39.7k steps and was stopped; plan: ridge drift with cross-fitting.
 - [2026-12-07 — CORUM complexes (#9)](2026-12-07-corum.md) — same-complex knockdowns respond
