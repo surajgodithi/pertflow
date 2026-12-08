@@ -17,9 +17,11 @@
   training.
 - Checked STRING for leakage (none worth worrying about). Diagnosed the overfitting as memorisation
   of the training knockdowns, and tried three fixes. Only a smaller network works.
-- New options:
-  - `embed_string.py --version v11.0` and `--channels ...`, for the leakage check;
-  - `model.cond_noise`, Gaussian noise on the knockdown embedding in training (did not help).
+- New option `model.cond_noise`: Gaussian noise on the knockdown embedding in training (it did not
+  help).
+- Tuhin ran the same leakage check in parallel and pushed it first (`9a26590`). His version of
+  `embed_string.py` (`--version 11.0`, `--drop-channels`, `--largest-component`) is the one kept. My
+  duplicate `--channels` version was dropped in the rebase.
 - Tried to move a 100k-step run to AWS. There was no capacity for `g6e`, `g6` or `g5` in our zone,
   so the instance is back to `g6e.xlarge` and stopped. The run was then dropped (see below).
 - Tuhin's `5b502c9` added the STRING-vs-ESM2 comparison to notebook section 6. He found that the
@@ -103,22 +105,17 @@ the reference is ridge on STRING. Values are flow − ridge, with 95% bootstrap 
 
 ### Leakage check
 
-Text mining in STRING v12 (2023) postdates Replogle 2022, so the test is whether the gain survives
-without it. Ridge, val, 256 dims, from `embed_string.py --version v11.0` or `--channels ...` and
-`compare_embeddings.py runs/embeddings_leak ...`:
+**Tuhin's [leakage check](2026-12-08-string-section-6.md) is the reference: not a leak.** STRING v11
+(January 2019, before the screen) keeps about 80% of the `pearson_delta` gain:
++0.052 [+0.035, +0.068] against v12's +0.065.
 
-| embedding | knockdowns found | pearson_delta | vs ESM2 |
-|---|---|---|---|
-| v12, published combined score | 1,822 | 0.234 | +0.065 [+0.047, +0.082] |
-| v12, all 7 channels recombined by us | 1,822 | 0.234 | +0.064 (check: the recombination reproduces STRING's network, 931,676 vs 929,472 edges) |
-| **v11 (January 2019, predates the screen)** | 1,827 | **0.221** | **+0.052 [+0.036, +0.069]** |
-| v12 without text mining | 1,790 | 0.220 | +0.051 [+0.034, +0.069] |
-| v12, experiments + curated databases only | 1,760 | 0.216 | +0.047 [+0.029, +0.065] |
+My parallel run, without `--largest-component` and so not committed as a script, agrees:
+- v11 gave +0.052 [+0.036, +0.069];
+- v12 without text mining gave +0.051;
+- v12 with only experiments and curated databases gave +0.047.
 
-- **At most about 0.013 of the 0.065 gain can be leakage.** About 80% survives in a network built
-  three years before the screen.
-- The no-text-mining variant's `energy_distance` blows up (0.996). Its CV picked alpha 100, so a
-  few knockdowns get extreme predictions. `pearson_delta` is scale-free and unaffected.
+That run's no-text-mining `energy_distance` blew up (0.996). Tuhin traced this to the network
+splitting into dozens of pieces once text mining is removed, and fixed it with `--largest-component`.
 
 ### Overfitting: diagnosis
 
@@ -180,6 +177,8 @@ Small-model variants, run one at a time on CPU (about 7 min each) with configs `
 - **zsh does not word-split `$var`.** A loop passing `"--version v11.0"` as one variable sent a single
   argument. Use `${=var}` or separate arguments.
 - **STRING v11 files:** `version-11-0.string-db.org` returns 403; `stringdb-static.org` serves them.
+- **Duplicate work:** Tuhin and I both built the leakage check at the same time. We should pull
+  before starting a new thread of work, and say on the issue who is taking it.
 - **AWS `InsufficientInstanceCapacity`** for `g6e.xlarge`, `g6.xlarge` and `g5.xlarge` in our
   us-east-1 zone (11:50). Changing the instance type while it is stopped works
   (`aws ec2 modify-instance-attribute`); it was set back to `g6e.xlarge`.
@@ -193,8 +192,8 @@ Small-model variants, run one at a time on CPU (about 7 min each) with configs `
   - Flow runs `runs/screen_C_p50_string/` and `runs/latent1_string_30k/`, plus
     `runs/overfit_{small,noise05,drop80}/` and `runs/small_*/`, each with `eval_val_<n>/` for every
     scored checkpoint. `runs/latent1_string_30k/` also has `eval_train_<n>/`.
-  - Leakage-check embeddings `string_v11.0_400_256.npz` and `string_<channels>_400_256.npz`, with
-    `runs/embeddings_leak/`.
+  - My leakage-check embeddings (built with the dropped `--channels` script) and
+    `runs/embeddings_leak/`. They are superseded by Tuhin's `_lcc` files.
   - Tuhin can regenerate all of these with the two commands above, plus the download URLs in the
     `embed_string.py` docstring.
 - **Unmapped genes:** 10 of the 1,832 knockdowns are old gene symbols that STRING lacks (GARS,

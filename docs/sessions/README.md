@@ -8,7 +8,7 @@ Newest first. Format and expectations are in [CLAUDE.md](../../CLAUDE.md).
   keeps ~80% of the gain (+0.052 vs +0.065), so it is not a leak.
 - [2026-12-08 — STRING embedding](2026-12-08-string-embedding.md) — ridge on a STRING network
   embedding beats ridge on ESM2 on every metric (val pearson_delta 0.234 vs 0.169, +0.065
-  [+0.047, +0.082]); about 80% of the gain survives in STRING v11 (2019), so it is not leakage. On STRING
+  [+0.047, +0.082]); STRING v11 (2019) keeps about 80% of the gain, so it is not leakage (Tuhin's check, replicated). On STRING
   the flow beats ridge, but it overfits by memorising training knockdowns. Dropout and embedding noise
   do not fix it; a network 1/8 the size does (val ed flat over 30k steps, pd 0.243).
 - [2026-12-07 (late night) — Noise ceiling and CPU screen](2026-12-07-cpu-screen.md) — pearson_delta
