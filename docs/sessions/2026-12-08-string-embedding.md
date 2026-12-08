@@ -383,10 +383,12 @@ in).
   [docs/experiments.md](../experiments.md). Old configs and checkpoints load unchanged.
 - **Not scored:** `small_strength` at 30k (stopped on low battery; 10k and 20k showed no gain).
 - **Test split: scored once, on 2026-12-08 at about 14:20, on the laptop CPU. Do not rescore it.**
-  The outputs are local and gitignored, and not yet in S3:
+  The outputs are gitignored. They are in S3 under `s3://pertflow-645111675470/runs/`:
   - `runs/small_10k/eval_test_7500/` (`per_pert.csv`, `summary.csv`, `paired.csv`, `deltas.npz`,
-    `cells.npz`), with `runs/small_10k/eval_test_7500.log` and `runs/small_10k/eval_test_7500_partner.txt`;
-  - `runs/baselines/eval_test/`: ridge on ESM2, mean shift and no change, the same as Tuhin's copy.
+    `cells.npz`), with `runs/small_10k/eval_test_7500.log`, `runs/small_10k/eval_test_7500_partner.txt`
+    and `runs/small_10k/config.yaml`; uploaded on 2026-12-08;
+  - `runs/baselines/eval_test/`: ridge on ESM2, mean shift and no change. Tuhin's upload of 2026-12-07
+    is identical, row for row, to the local re-run.
   - Earlier attempts: one on the laptop was stopped before it wrote anything (Suraj needed to restart
     the Mac). On AWS, `g6e.xlarge` had no capacity in us-east-1c from 11:50 to 14:20, with more than
     40 retries. The retry job (`aws_test.sh` in the cpu-screen session's notes folder) was stopped
@@ -396,8 +398,8 @@ in).
 ## Next
 
 - **Test is done:** scored once, with the numbers in Results, in the ledger and on #5 and #10.
-  - Upload `runs/small_10k/eval_test_7500/` and `runs/baselines/eval_test/` to S3 for Tuhin (#5's
-    done-when).
+  - The outputs are in S3 (see State):
+    `aws s3 sync s3://pertflow-645111675470/runs/small_10k runs/small_10k --profile her2`.
   - The notebook reads `RUN_DIR / "eval_test"`, so either point it at `eval_test_7500` or copy the
     folder to `runs/small_10k/eval_test/`.
 - **Write-up (#10):** the headline is the standalone flow against ridge on STRING and on ESM2, overall
