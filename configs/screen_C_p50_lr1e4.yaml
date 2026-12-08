@@ -1,0 +1,44 @@
+# CPU screen of flow designs on real data with the cheap model (latent tokenizer, one token).
+# This is the control: ESM2-conditioned correction to the ridge drift. Variants override model keys.
+# Each run is about 10 min on 3 laptop CPU threads. Score checkpoints with
+#   scripts/evaluate.py <run_dir> --split val --checkpoint step_<n>.pt --out <run_dir>/eval_val_<n>
+data_dir: data/processed/replogle_k562
+embeddings: data/processed/replogle_k562/esm2.npz
+run_dir: /Users/surajgodithi/Documents/Projects/flowmatching-pertubation/runs/screen_C_p50_lr1e4
+
+model:
+  tokenizer: latent
+  n_latent_tokens: 1
+  dim: 256
+  depth: 6
+  heads: 8
+  n_pert_tokens: 4
+  pert_encoding: esm
+  grad_checkpoint: false
+  drift: ridge
+  cond_dropout: 0.5
+
+train:
+  steps: 10000
+  perts_per_batch: 4
+  cells_per_pert: 32
+  lr: 1.0e-4
+  weight_decay: 0.01
+  warmup: 2000
+  grad_clip: 1.0
+  sigma: 0.05
+  ema: 0.999
+  ot: true
+  amp: none
+  compile: false
+  log_every: 500
+  ckpt_every: 2500
+  keep_every: 2500         # also keep step_<n>.pt, to score the trajectory with the full yardstick
+  seed: 0
+
+eval:
+  every: 2500
+  val_perts: 32
+  cells: 64
+  ode_steps: 10
+  ode_method: midpoint
