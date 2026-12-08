@@ -1,4 +1,4 @@
-# 2026-12-08 — STRING vs ESM2 in notebook section 6
+# 2026-12-08 — STRING vs ESM2 in notebook section 6, and the leakage check
 
 ## What happened
 
@@ -52,6 +52,55 @@ at a related knockdown it has already seen.
   `PERTFLOW_RUN=runs/baselines` (there is no flow eval yet).
 - Local only (gitignored): `data/raw/string/`, `data/processed/replogle_k562/string_400_256.npz`,
   `runs/embeddings/`.
+
+## Leakage check (later the same day)
+
+Suraj's open question: STRING v12 (2023) text-mines papers published after Replogle 2022, so its
+gain might be partly the answer leaking in.
+
+- [embed_string.py](../../scripts/embed_string.py) gained three options:
+  - `--version 11.0`, the January 2019 release;
+  - `--drop-channels textmining`, which rebuilds the combined score from `protein.links.detailed`
+    with STRING's own formula (prior 0.041 removed per channel, combined, prior added back; this
+    reproduces STRING's combined score to within 2 points in 1,000);
+  - `--largest-component`.
+- **Why `--largest-component`.** Without text mining the network at ≥400 falls into 58 (v12) or 69
+  (v11) pieces, against 1–2 with it. Each piece takes an eigenvalue-1 eigenvector, and a few genes get
+  extreme coordinates. Ridge then blew up on a handful of val knockdowns (TRIM49C, HSD17B12, OPA1),
+  giving an `energy_distance` of 0.89. Keeping the largest piece fixes it and leaves full v12
+  unchanged (+0.0645 vs +0.0646).
+- Section 6 has a new markdown cell, a table cell reading `runs/embeddings_leak_lcc/`, and a findings
+  bullet.
+
+Ridge on STRING minus ridge on ESM2, val, 183 knockdowns:
+
+| STRING | `pearson_delta` | `mse_de` | `energy_distance` |
+|---|---|---|---|
+| v12 (2023) | +0.065 [+0.048, +0.082] | −0.015 | −0.056 [−0.087, −0.028] |
+| v12, no text mining | +0.046 [+0.029, +0.063] | −0.010 | −0.026 [−0.059, +0.008] |
+| **v11 (2019)** | **+0.052 [+0.035, +0.068]** | **−0.012** | **−0.040 [−0.070, −0.010]** |
+| v11, no text mining | +0.039 [+0.023, +0.056] | −0.008 | +0.020 [−0.051, +0.135] |
+
+**Verdict: not a leak.** v11, frozen before the screen, keeps about 80% of the `pearson_delta` gain
+and improves every metric. The most conservative variant (v11 without text mining) keeps about 60%
+on means; its `energy_distance` interval is wide and crosses zero.
+
+```
+D=data/processed/replogle_k562
+python scripts/embed_string.py $D --dim 256 --version 11.0 --largest-component   # likewise the others
+python scripts/compare_embeddings.py runs/embeddings_leak_lcc --split val esm2=$D/esm2.npz \
+    string_v12=$D/string_400_256.npz v12_lcc=$D/string_400_256_lcc.npz \
+    v12_no_tm=$D/string_400_256_no-textmining_lcc.npz v11=$D/string_400_256_v11_lcc.npz \
+    v11_no_tm=$D/string_400_256_v11_no-textmining_lcc.npz
+```
+
+- Also broke: the v11 alias file's header is space-separated while its rows are tab-separated; the
+  script now skips the header and names the columns itself. Rebuilding v12 after that fix gave the same
+  genes and the same pairwise similarities (to 1e-9), only rotated eigenvectors, so I kept the original
+  `string_400_256.npz`.
+- Local only (gitignored): the v11 and v12 detailed files in `data/raw/string/` (about 250 MB),
+  the new `string_400_256_*.npz`, `runs/embeddings_leak/` (before the fix) and `runs/embeddings_leak_lcc/`.
+- **For Suraj:** the flow on STRING could be rerun on v11 to confirm its win over ridge holds there too.
 
 ## Next
 
