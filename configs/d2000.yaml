@@ -12,11 +12,13 @@ model:
   n_pert_tokens: 4
   pert_encoding: esm       # esm | onehot (one-hot cannot generalise to unseen knockdowns)
   grad_checkpoint: false   # trade compute for memory if a larger batch does not fit
+  drift: ridge             # ridge (flow learns the correction to cross-fitted ridge) | none (plain flow,
+                           # runs/d2000_plain: validation stayed below mean shift)
 
 train:
-  steps: 150000            # 128 cells per step: about 95 passes over the 202k training cells
-  perts_per_batch: 8
-  cells_per_pert: 16
+  steps: 60000             # 128 cells per step, about 5 h on the L40S; extend if validation still rises
+  perts_per_batch: 4       # 4 x 32 rather than 8 x 16: less noise in each knockdown's batch mean
+  cells_per_pert: 32
   lr: 3.0e-4
   weight_decay: 0.01
   warmup: 2000

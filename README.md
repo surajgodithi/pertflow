@@ -66,6 +66,7 @@ PERTFLOW_DATA=data/synthetic/processed PERTFLOW_RUN=runs/smoke PERTFLOW_EMB=data
 | Setting | Effect |
 |---|---|
 | `model.tokenizer` | `gene`: one token per gene. `latent`: `n_latent_tokens` learned tokens (64 = gene modules, 1 = MLP-like) |
+| `model.drift` | `ridge`: the flow learns the correction to a cross-fitted ridge prediction of each knockdown's mean change. `none`: the plain flow (ablation) |
 | `model.pert_encoding` | `esm` or `onehot` (one-hot cannot generalise to unseen knockdowns: an ablation) |
 | `train.ot` | optimal transport pairing of control and perturbed cells, or random pairing (ablation) |
 | `train.perts_per_batch`, `train.cells_per_pert` | batch = their product; OT pairing happens within each knockdown |

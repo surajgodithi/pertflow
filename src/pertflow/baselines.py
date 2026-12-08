@@ -46,3 +46,33 @@ class RidgeOnEmbedding:
 
 def no_change(pert: int, x0: np.ndarray) -> np.ndarray:
     return x0
+
+
+def cross_fitted_ridge(emb: np.ndarray, train_perts: np.ndarray, train_deltas: np.ndarray, *, n_folds: int = 5,
+                       alphas=(1, 10, 100, 1e3, 1e4, 1e5), seed: int = 0) -> tuple[np.ndarray, float]:
+    """Ridge-predicted mean change for every perturbation, as a table (n_perts x n_genes) used as the
+    flow's fixed drift. A training knockdown's row comes from a ridge fit on the other folds, so it
+    carries ridge's real out-of-sample error for the flow to learn to correct; every other row comes
+    from a fit on all training knockdowns. Alpha is chosen on the out-of-fold predictions, so no
+    validation knockdown is used. Returns the table and the chosen alpha."""
+    mu, sd = emb[train_perts].mean(0), emb[train_perts].std(0) + 1e-6
+    z = (emb - mu) / sd
+    folds = np.array_split(np.random.default_rng(seed).permutation(len(train_perts)), n_folds)
+
+    def out_of_fold(alpha: float) -> np.ndarray:
+        pred = np.empty_like(train_deltas)
+        for held in folds:
+            fit = np.setdiff1d(np.arange(len(train_perts)), held)
+            pred[held] = Ridge(alpha=alpha).fit(z[train_perts[fit]], train_deltas[fit]).predict(z[train_perts[held]])
+        return pred
+
+    best = -np.inf
+    for alpha in alphas:
+        pred = out_of_fold(alpha)
+        r = np.nanmean([pearson(p, t) for p, t in zip(pred, train_deltas)])
+        if r > best:
+            best, best_alpha, best_pred = r, alpha, pred
+
+    table = Ridge(alpha=best_alpha).fit(z[train_perts], train_deltas).predict(z).astype(np.float32)
+    table[train_perts] = best_pred
+    return table, best_alpha

@@ -12,6 +12,7 @@ model:
   n_pert_tokens: 2
   pert_encoding: esm
   grad_checkpoint: false
+  drift: ridge
 
 train:
   steps: 400

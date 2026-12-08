@@ -7,6 +7,11 @@ the tokens are read back out as a velocity over genes.
 The tokenizer sets K, the number of cell tokens:
     "gene"    K = n_genes: one token per gene (gene-identity embedding + embedded expression value)
     "latent"  K = n_latent_tokens: a learned linear map from genes to K tokens (K=1 is an MLP-like model)
+
+The drift sets a fixed term added to the network's output, v(x, t | p) = d(p) + f(x, t, p):
+    "none"    d = 0: the network predicts the whole velocity (the plain flow)
+    "ridge"   d(p) = a ridge prediction of knockdown p's mean change, so the network learns only the
+              correction to it and the spread of the cells (see baselines.cross_fitted_ridge)
 """
 
 from __future__ import annotations
@@ -99,10 +104,12 @@ class VelocityField(nn.Module):
     def __init__(self, n_genes: int, n_perts: int, pert_table: np.ndarray | None = None, *,
                  tokenizer: str = "gene", n_latent_tokens: int = 64, dim: int = 256, depth: int = 6,
                  heads: int = 8, n_pert_tokens: int = 4, mlp_ratio: float = 4.0,
-                 grad_checkpoint: bool = False):
+                 grad_checkpoint: bool = False, drift: str = "none", drift_table: np.ndarray | None = None):
         super().__init__()
         if tokenizer not in ("gene", "latent"):
             raise ValueError(f"unknown tokenizer {tokenizer!r}")
+        if drift not in ("none", "ridge"):
+            raise ValueError(f"unknown drift {drift!r}")
         self.tokenizer, self.n_genes, self.dim = tokenizer, n_genes, dim
         self.grad_checkpoint = grad_checkpoint
 
@@ -126,6 +133,15 @@ class VelocityField(nn.Module):
         self.final_ada = nn.Sequential(nn.SiLU(), nn.Linear(dim, 2 * dim))
         nn.init.zeros_(self.final_ada[-1].weight)
         nn.init.zeros_(self.final_ada[-1].bias)
+
+        # Persistent, so checkpoints carry the table; without a table (evaluate.py) it is zeros
+        # until load_state_dict fills it.
+        table = None
+        if drift == "ridge":
+            table = torch.zeros(n_perts, n_genes) if drift_table is None else torch.as_tensor(drift_table).float()
+            if table.shape != (n_perts, n_genes):
+                raise ValueError(f"drift table is {tuple(table.shape)}, expected {(n_perts, n_genes)}")
+        self.register_buffer("drift", table)
 
     def tokenize(self, x: torch.Tensor, target: torch.Tensor | None) -> torch.Tensor:
         if self.tokenizer == "latent":
@@ -155,11 +171,13 @@ class VelocityField(nn.Module):
             else:
                 tokens = block(tokens, cond, context)
         shift, scale = self.final_ada(cond).chunk(2, dim=-1)
-        return self.detokenize(modulate(self.final_norm(tokens), shift, scale))
+        v = self.detokenize(modulate(self.final_norm(tokens), shift, scale))
+        return v if self.drift is None else v + self.drift[pert]
 
 
-def build_model(cfg: dict, n_genes: int, n_perts: int, pert_table: np.ndarray | None) -> VelocityField:
+def build_model(cfg: dict, n_genes: int, n_perts: int, pert_table: np.ndarray | None,
+                drift_table: np.ndarray | None = None) -> VelocityField:
     cfg = dict(cfg)
     if cfg.pop("pert_encoding", "esm") == "onehot":
         pert_table = None
-    return VelocityField(n_genes, n_perts, pert_table, **cfg)
+    return VelocityField(n_genes, n_perts, pert_table, drift_table=drift_table, **cfg)

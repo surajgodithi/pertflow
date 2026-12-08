@@ -10,6 +10,7 @@ import numpy as np
 import torch
 import yaml
 
+from pertflow.baselines import cross_fitted_ridge, mean_deltas
 from pertflow.data import PairedBatchSampler, ProcessedData, load_pert_embeddings
 from pertflow.evaluation import evaluate, flow_predictor
 from pertflow.flow import EMA, autocast, cfm_loss
@@ -38,7 +39,12 @@ if device.type == "cuda":
 data = ProcessedData(cfg["data_dir"])
 table, found = load_pert_embeddings(cfg["embeddings"], data.perts)
 print(f"{len(data.perts)} perturbations, embeddings found for {found.mean():.1%}")
-model = build_model(cfg["model"], data.n_genes, len(data.perts), table).to(device)
+drift = None
+if cfg["model"].get("drift", "none") == "ridge":
+    train_perts = data.perts_in("train")
+    drift, alpha = cross_fitted_ridge(table, train_perts, mean_deltas(data, train_perts), seed=tc["seed"])
+    print(f"ridge drift: alpha {alpha:g}, chosen on 5-fold cross-fitted training knockdowns")
+model = build_model(cfg["model"], data.n_genes, len(data.perts), table, drift).to(device)
 print(f"{sum(p.numel() for p in model.parameters()) / 1e6:.2f}M parameters on {device}")
 
 ema = EMA(model, tc["ema"])
