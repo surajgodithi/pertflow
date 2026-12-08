@@ -2,6 +2,8 @@
 
 Newest first. Format and expectations are in [CLAUDE.md](../../CLAUDE.md).
 
+- [2026-12-07 (evening) — Main run stopped](2026-12-07-plain-flow-run.md) — plain flow stayed
+  below mean shift for 39.7k steps and was stopped; plan: ridge drift with cross-fitting.
 - [2026-12-07 — CORUM complexes (#9)](2026-12-07-corum.md) — same-complex knockdowns respond
   alike (AUC 0.83); ESM2 only partly knows it (AUC 0.63, but nearest neighbour is a partner 31%
   vs 1.6% by chance).

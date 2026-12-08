@@ -124,7 +124,9 @@
 
 ## Next
 
-1. **Main run (#4) is training**: started 14:13 PT in tmux session `train` on the instance
+1. **Superseded:** the main run was stopped at step 39,700; see
+   [2026-12-07-plain-flow-run.md](2026-12-07-plain-flow-run.md). Original note:
+   **Main run (#4) is training**: started 14:13 PT in tmux session `train` on the instance
    (`.venv/bin/python scripts/train.py configs/d2000.yaml --resume`, output also in
    `runs/d2000.log`), 420 cells/s, expected to finish around 03:00 PT on 2026-12-08. Restarting
    the stopped instance took 6 attempts over half an hour (no capacity in its zone). Then
