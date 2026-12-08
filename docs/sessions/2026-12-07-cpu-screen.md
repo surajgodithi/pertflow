@@ -1,7 +1,7 @@
 # 2026-12-07 (late night) — Noise ceiling, a better yardstick, and a CPU screen of three flow designs
 
-Status: **in progress.** Yardstick and screen done on the laptop CPU. The last screen run
-(`C_p50_wd01`) is still being scored; the GPU run for the winner comes next.
+Status: **in progress.** Yardstick and screen are done on the laptop CPU. The winner (conditioning
+dropout) is training as design D on the L40S: `runs/d2000_dropout`, started 2026-12-08 00:06 PT.
 
 ## What happened
 
@@ -79,7 +79,9 @@ on means, but none of it is reachable from a weak conditioning signal.
 | C p=0.5, lr 1e-4 | 2500 | 0.164 | −0.005 [−0.008, −0.003] | −0.010 [−0.017, −0.002] | −0.0004 [−0.0011, +0.0002] | −0.013 [−0.020, −0.007] | −0.060 [−0.078, −0.044] |
 | C p=0.5, lr 1e-4 | 5000 | 0.166 | −0.004 [−0.007, +0.000] | −0.015 [−0.024, −0.005] | −0.0012 [−0.0025, −0.0001] | −0.017 [−0.027, −0.007] | −0.078 [−0.109, −0.050] |
 | C p=0.5, lr 1e-4 | 10000 | 0.159 | −0.010 [−0.021, +0.000] | −0.052 [−0.075, −0.030] | −0.0009 [−0.0038, +0.0017] | −0.001 [−0.026, +0.022] | −0.051 [−0.137, +0.033] |
-| C p=0.5, wd 0.1 | — | *pending* | | | | | |
+| C p=0.5, wd 0.1 | 2500 | 0.168 | −0.001 [−0.004, +0.001] | −0.007 [−0.016, +0.001] | −0.0009 [−0.0018, −0.0002] | −0.014 [−0.022, −0.007] | −0.076 [−0.095, −0.058] |
+| C p=0.5, wd 0.1 | 5000 | 0.158 | −0.011 [−0.017, −0.005] | −0.032 [−0.047, −0.019] | +0.0002 [−0.0013, +0.0015] | −0.015 [−0.026, −0.005] | −0.049 [−0.084, −0.019] |
+| C p=0.5, wd 0.1 | 10000 | 0.156 | −0.014 [−0.028, −0.001] | −0.063 [−0.096, −0.032] | +0.0002 [−0.0036, +0.0038] | +0.011 [−0.023, +0.048] | −0.015 [−0.138, +0.121] |
 
 Final train loss was about 0.236 for every run; the loss does not tell the variants apart.
 
@@ -93,6 +95,7 @@ Final train loss was about 0.236 for every run; the loss does not tell the varia
   metric (`mse_de` slightly better) and beats it on `energy_distance` (−0.015 overall, −0.077 on the
   strongest quarter). B drift at 2,500 is close but loses slightly on means. C with lr 1e-4 holds up
   longest: at 5,000 it is within noise on `pearson_delta` and gives the best `energy_distance` (−0.017).
+  Weight decay 0.1 changes nothing measurable (C wd 0.1 matches C to three decimals).
 - The gains are small: about 3% of ridge's `energy_distance`, 10–20× smaller than the
   ridge-vs-no-change gap. Picking a checkpoint by validation and reporting on validation is optimistic,
   but equally so for every variant.
@@ -103,8 +106,13 @@ Final train loss was about 0.236 for every run; the loss does not tell the varia
   The paired intervals over 183 knockdowns can.
 - **Ceiling reported as matched-noise Spearman–Brown**, because the predictors carry control-sample noise
   just as the truth carries perturbed-sample noise.
-- **Winner (provisional, pending C wd 0.1): `model.cond_dropout`**, with early stopping chosen by the
-  yardstick on kept checkpoints. The win only holds early, so the GPU run must keep frequent checkpoints.
+- **Winner: `model.cond_dropout: 0.5`**, merged (`6b62d87`). For the GPU run it is paired with
+  `lr: 1e-4`, because that setting kept the gain over two checkpoints (2,500 and 5,000), not one, so a
+  checkpoint inside the window is easier to catch. The win only holds early, so the run keeps a checkpoint
+  every 1,000 steps and scores each with the full yardstick.
+- A (`none`) and B (`drift`) are not merged. Their switches stay on branches
+  `worktree-agent-a619272ae5e5b6443` and `worktree-agent-a5b6b98b328fbb8c5`.
+- `ec2.sh push` now skips `.claude/` (the agents' worktrees live there).
 
 ## What broke
 
@@ -114,8 +122,11 @@ Final train loss was about 0.236 for every run; the loss does not tell the varia
 
 ## State
 
-- Pushed: `7450570` (yardstick, `configs/screen.yaml`, `train.keep_every`).
-- Not merged yet: branches for A, B and C, as listed above. Only the winner's switch gets merged.
+- Pushed: `7450570` (yardstick, `configs/screen.yaml`, `train.keep_every`), `6b62d87` + `c89203f`
+  (`cond_dropout` and its screen configs), `ee7e5ab` ([configs/d2000_dropout.yaml](../../configs/d2000_dropout.yaml)).
+- GPU run `runs/d2000_dropout` on the instance: tmux `train` (training) and tmux `score` (`~/pertflow/score.sh`
+  scores each `step_<n>.pt` on all 183 val knockdowns with `--ode-steps 10`; `~/pertflow/status.py` prints
+  flow minus ridge per checkpoint). Neither script is in the repo.
 - Local only (gitignored): `runs/yardstick/eval_val/`, `runs/screen_*` (checkpoints at 2.5k / 5k / 7.5k / 10k,
   scored at 2.5k / 5k / 10k). Per-agent notes are in the session notes folder (`screen-A.md`, `screen-B.md`,
   `screen-C.md`).
@@ -123,8 +134,7 @@ Final train loss was about 0.236 for every run; the loss does not tell the varia
 
 ## Next
 
-1. Finish scoring C wd 0.1, merge the winning switch, and push.
-2. GPU (Suraj's go-ahead given 2026-12-07): design D (`tokenizer: gene`) with the winning switch, short
-   schedule, `keep_every` checkpoints, each scored with the full yardstick, stopped as soon as the
-   `energy_distance` gain over ridge is gone. Instance stopped when done.
+1. GPU (Suraj's go-ahead given 2026-12-07): watch `runs/d2000_dropout`. Stop it as soon as the
+   `energy_distance` gain over ridge is gone, or if no checkpoint shows one, then stop the instance and pull
+   the scores and the chosen checkpoint.
 3. Untested but cheap: B + C together (drift-conditioned and dropout).
