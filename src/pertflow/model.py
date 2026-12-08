@@ -12,6 +12,9 @@ The drift sets a fixed term added to the network's output, v(x, t | p) = d(p) + 
     "none"    d = 0: the network predicts the whole velocity (the plain flow)
     "ridge"   d(p) = a ridge prediction of knockdown p's mean change, so the network learns only the
               correction to it and the spread of the cells (see baselines.cross_fitted_ridge)
+
+cond_dropout (default 0 = off) is the probability, in training only, that a cell's knockdown
+conditioning (h and the context tokens) is swapped for a learned null. The drift is never dropped.
 """
 
 from __future__ import annotations
@@ -104,7 +107,8 @@ class VelocityField(nn.Module):
     def __init__(self, n_genes: int, n_perts: int, pert_table: np.ndarray | None = None, *,
                  tokenizer: str = "gene", n_latent_tokens: int = 64, dim: int = 256, depth: int = 6,
                  heads: int = 8, n_pert_tokens: int = 4, mlp_ratio: float = 4.0,
-                 grad_checkpoint: bool = False, drift: str = "none", drift_table: np.ndarray | None = None):
+                 grad_checkpoint: bool = False, drift: str = "none", drift_table: np.ndarray | None = None,
+                 cond_dropout: float = 0.0):
         super().__init__()
         if tokenizer not in ("gene", "latent"):
             raise ValueError(f"unknown tokenizer {tokenizer!r}")
@@ -127,6 +131,10 @@ class VelocityField(nn.Module):
         nn.init.zeros_(self.head.bias)
 
         self.pert_encoder = PerturbationEncoder(n_perts, dim, n_pert_tokens, pert_table)
+        self.cond_dropout = cond_dropout
+        if cond_dropout > 0:
+            self.null_h = nn.Parameter(torch.zeros(dim))
+            self.null_context = nn.Parameter(0.02 * torch.randn(n_pert_tokens, dim))
         self.time_mlp = nn.Sequential(nn.Linear(dim, dim), nn.SiLU(), nn.Linear(dim, dim))
         self.blocks = nn.ModuleList([Block(dim, heads, mlp_ratio) for _ in range(depth)])
         self.final_norm = nn.LayerNorm(dim, elementwise_affine=False)
@@ -163,6 +171,10 @@ class VelocityField(nn.Module):
     def forward(self, x: torch.Tensor, t: torch.Tensor, pert: torch.Tensor,
                 target: torch.Tensor | None = None) -> torch.Tensor:
         h, context = self.pert_encoder(pert)
+        if self.training and self.cond_dropout > 0:
+            drop = torch.rand(len(pert), device=h.device) < self.cond_dropout
+            h = torch.where(drop[:, None], self.null_h, h)
+            context = torch.where(drop[:, None, None], self.null_context, context)
         cond = self.time_mlp(timestep_embedding(t, self.dim)) + h
         tokens = self.tokenize(x, target)
         for block in self.blocks:
