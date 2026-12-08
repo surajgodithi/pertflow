@@ -206,7 +206,7 @@ case "$cmd" in
     done ;;
   push)
     remote_host
-    rsync_ --exclude .venv --exclude data --exclude runs --exclude .git --exclude __pycache__ \
+    rsync_ --exclude .venv --exclude data --exclude runs --exclude .git --exclude .claude --exclude __pycache__ \
       --exclude .ipynb_checkpoints "$ROOT/" "$HOST:pertflow/" ;;
   pull)
     run=${1:?usage: $0 pull <run name, e.g. d2000>}
