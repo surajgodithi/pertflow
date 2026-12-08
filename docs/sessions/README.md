@@ -2,6 +2,9 @@
 
 Newest first. Format and expectations are in [CLAUDE.md](../../CLAUDE.md).
 
+- [2026-12-07 (late night) — Noise ceiling and CPU screen](2026-12-07-cpu-screen.md) — pearson_delta
+  ceiling 0.47 vs ridge 0.17 on 183 val knockdowns; conditioning dropout ties ridge on means and beats
+  its energy distance, but only early in training. In progress.
 - [2026-12-07 (night) — Ridge drift](2026-12-07-ridge-drift.md) — flow now learns a correction to
   cross-fitted ridge; beats ridge on 300 synthetic knockdowns but not on real data (0.05 vs 0.114
   val); `runs/d2000` stopped at 22k.
