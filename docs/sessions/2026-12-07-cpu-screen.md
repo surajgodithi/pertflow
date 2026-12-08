@@ -1,7 +1,8 @@
 # 2026-12-07 (late night) — Noise ceiling, a better yardstick, and a CPU screen of three flow designs
 
-Status: **in progress.** Yardstick and screen are done on the laptop CPU. The winner (conditioning
-dropout) is training as design D on the L40S: `runs/d2000_dropout`, started 2026-12-08 00:06 PT.
+Status: **done.** The screen's winner (conditioning dropout) works with the cheap latent-1 model, but
+**fails as design D on the GPU**: `runs/d2000_dropout` was stopped at step ~3,800 (about 50 min, roughly
+$1.60), worse than ridge, and even than no change, on `energy_distance` from step 1,000 on.
 
 ## What happened
 
@@ -100,6 +101,22 @@ Final train loss was about 0.236 for every run; the loss does not tell the varia
   ridge-vs-no-change gap. Picking a checkpoint by validation and reporting on validation is optimistic,
   but equally so for every variant.
 
+### GPU: design D + conditioning dropout (`configs/d2000_dropout.yaml`, 2026-12-08 00:06–00:46 PT)
+
+Scored on all 183 val knockdowns with **≤100 cells** (≤200 was too slow beside training) and `--ode-steps 10`.
+Ridge on this setting: `pearson_delta` 0.136, `energy_distance` 0.625; no change 0.718.
+
+| step | pearson_delta | Δ pearson_delta | Δ pearson_delta_de | energy_distance | Δ energy_distance | Δ energy_distance, strongest quarter |
+|---|---|---|---|---|---|---|
+| 1000 | 0.121 | −0.015 [−0.019, −0.011] | −0.030 [−0.039, −0.021] | 0.771 | +0.146 [+0.125, +0.168] | +0.282 [+0.225, +0.339] |
+| 2000 | 0.058 | −0.078 [−0.092, −0.065] | −0.097 [−0.121, −0.070] | 0.991 | +0.365 [+0.343, +0.387] | +0.319 [+0.254, +0.383] |
+
+train.py's own check at step 2,500 (32 × 64): `pearson_delta` 0.051, `energy_distance` 0.823 (ridge 0.114 / 0.724).
+Loss 0.157 at 2,400, versus 0.236 for latent-1 on the CPU: the gene-token model fits the training cells far
+better and generalises far worse. **The cell-level spread that latent-1 gets right, design D gets wrong
+within 1,000 steps.** This matches the earlier ridge-drift GPU run (`energy_distance` 0.774 vs ridge 0.724
+at step 5,000). So the failure belongs to the gene tokenizer at this data size, not to the conditioning.
+
 ## Decisions and why
 
 - **Paired, full-val yardstick.** The 32 × 64 in-loop validation cannot separate differences of 0.01.
@@ -113,6 +130,10 @@ Final train loss was about 0.236 for every run; the loss does not tell the varia
 - A (`none`) and B (`drift`) are not merged. Their switches stay on branches
   `worktree-agent-a619272ae5e5b6443` and `worktree-agent-a5b6b98b328fbb8c5`.
 - `ec2.sh push` now skips `.claude/` (the agents' worktrees live there).
+- **Stopped the GPU run at ~3,800 steps** (Suraj had delegated the call overnight). Every screen run only
+  got worse with steps, and design D was already far below ridge at the first two checkpoints.
+- **Scoring beside training is too slow for design D**: one ≤200-cell yardstick pass did not finish in 13 min
+  and cut training from 423 to 179 cells/s. Use ≤100 cells and every 2,000 steps, or score after training.
 
 ## What broke
 
@@ -124,9 +145,9 @@ Final train loss was about 0.236 for every run; the loss does not tell the varia
 
 - Pushed: `7450570` (yardstick, `configs/screen.yaml`, `train.keep_every`), `6b62d87` + `c89203f`
   (`cond_dropout` and its screen configs), `ee7e5ab` ([configs/d2000_dropout.yaml](../../configs/d2000_dropout.yaml)).
-- GPU run `runs/d2000_dropout` on the instance: tmux `train` (training) and tmux `score` (`~/pertflow/score.sh`
-  scores each `step_<n>.pt` on all 183 val knockdowns with `--ode-steps 10`; `~/pertflow/status.py` prints
-  flow minus ridge per checkpoint). Neither script is in the repo.
+- `runs/d2000_dropout`: laptop has the logs and `eval_val_1000/2000` (no checkpoints). The instance disk has
+  `step_1000/2000/3000.pt`, `last.pt` and `best.pt`, plus `~/pertflow/score.sh` and `status.py` (not in the repo).
+  Instance `i-037c99370340e16d4` **stopped** at 00:55 PT.
 - Local only (gitignored): `runs/yardstick/eval_val/`, `runs/screen_*` (checkpoints at 2.5k / 5k / 7.5k / 10k,
   scored at 2.5k / 5k / 10k). Per-agent notes are in the session notes folder (`screen-A.md`, `screen-B.md`,
   `screen-C.md`).
@@ -134,7 +155,11 @@ Final train loss was about 0.236 for every run; the loss does not tell the varia
 
 ## Next
 
-1. GPU (Suraj's go-ahead given 2026-12-07): watch `runs/d2000_dropout`. Stop it as soon as the
-   `energy_distance` gain over ridge is gone, or if no checkpoint shows one, then stop the instance and pull
-   the scores and the chosen checkpoint.
-3. Untested but cheap: B + C together (drift-conditioned and dropout).
+1. **Decision for Suraj: what goes in the write-up as "the model".** The only configuration that beats
+   ridge on `energy_distance` while tying it on means is latent-1 + conditioning dropout at an early checkpoint
+   (`runs/screen_C_p50`, step 2,500; CPU-trained). Design D does not, in two GPU runs. An honest framing:
+   ridge for the means, plus a small flow (latent-1) for the cell-level shape, with design D as a negative
+   ablation.
+2. Cheap CPU checks before any more GPU: `n_latent_tokens: 64` with dropout (does the latent model keep the
+   gain as it grows toward D?), and B + C together (drift-conditioned and dropout).
+3. The test split is untouched. Score the chosen configuration on test once, at the end.
