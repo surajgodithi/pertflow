@@ -7,10 +7,12 @@ Newest first. Format and expectations are in [CLAUDE.md](../../CLAUDE.md).
   from knockdowns with a partner in training (+0.113 vs +0.016). Leakage check: STRING v11 (2019)
   keeps ~80% of the gain (+0.052 vs +0.065), so it is not a leak.
 - [2026-12-08 — STRING embedding](2026-12-08-string-embedding.md) — ridge on a STRING network
-  embedding beats ridge on ESM2 on every metric (val pearson_delta 0.234 vs 0.169, +0.065
-  [+0.047, +0.082]); STRING v11 (2019) keeps about 80% of the gain, so it is not leakage (Tuhin's check, replicated). On STRING
-  the flow beats ridge, but it overfits by memorising training knockdowns. Dropout and embedding noise
-  do not fix it; a network 1/8 the size does (val ed flat over 30k steps, pd 0.243).
+  embedding beats ridge on ESM2 on every metric (val pearson_delta 0.234 vs 0.169); STRING v11 (2019)
+  keeps about 80% of the gain, so it is not leakage. The flow on STRING overfits by memorising training
+  knockdowns. Final model `runs/small_10k/step_7500.pt` (small, 10k steps) beats ridge on STRING on
+  means and energy distance (−0.028), also on v11, but all its gain sits on val knockdowns with a CORUM
+  partner in training; it ties ridge on the rest. Every test is listed in
+  [docs/experiments.md](../experiments.md).
 - [2026-12-07 (late night) — Noise ceiling and CPU screen](2026-12-07-cpu-screen.md) — pearson_delta
   ceiling 0.47 vs ridge 0.17 on 183 val knockdowns; latent-1 + conditioning dropout ties ridge on means
   and beats its energy distance early on; as design D on the GPU it fails (stopped at ~3.8k steps).

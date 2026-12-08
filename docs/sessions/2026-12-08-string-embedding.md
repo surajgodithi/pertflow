@@ -1,4 +1,4 @@
-# 2026-12-08 — STRING beats ESM2; the flow beats ridge on it once it is small enough
+# 2026-12-08 — STRING beats ESM2; the flow beats ridge on it, but only where a related knockdown was trained on
 
 ## What happened
 
@@ -27,6 +27,13 @@
 - Tuhin's `5b502c9` added the STRING-vs-ESM2 comparison to notebook section 6. He found that the
   STRING gain sits on val knockdowns with a CORUM complex partner in training (+0.113 against
   +0.016 without one); see [his report](2026-12-08-string-section-6.md).
+- **Afternoon (overfitting):** ran the small-model variants (seed 1, tiny, 10k schedule, no dropout)
+  and five new fixes, split every run by Tuhin's complex-partner rule, and checked the final model on
+  STRING v11. Every test is now listed in the new ledger [docs/experiments.md](../experiments.md).
+- New switches: `evaluate.py --cond-scale` (blend the knockdown conditioning toward the learned null),
+  a `cond_embeddings` config key (condition on a different embedding from the drift), and
+  `model.drift_cond: norm` (give the network log‖drift‖). New script
+  [partner_split.py](../../scripts/partner_split.py).
 
 ## Decisions and why
 
@@ -157,13 +164,96 @@ All are 30k steps on STRING 256, scored on val against ridge on STRING, values f
   the original and also loses mean accuracy. Noise of sd 0.5 delays the overfitting a little.
 - The 30k-step intervals are wide: knockdowns differ a lot in how much the flow helps.
 
-### In progress
+### Small-model variants and the final model
 
-Small-model variants, run one at a time on CPU (about 7 min each) with configs `configs/small_*.yaml`:
-- `seed1`: the same small model, seed 1, to check the result is not luck;
-- `tiny`: width 64, depth 2;
-- `10k`: a 10k-step schedule;
-- `nodrop`: no conditioning dropout.
+Every test so far, with its verdict, is in the ledger [docs/experiments.md](../experiments.md). Check it
+before starting a run. Configs `configs/small_*.yaml`; each scored with
+`evaluate.py runs/small_<name> --split val --checkpoint step_<n>.pt --out runs/small_<name>/eval_val_<n>`.
+Values are flow − ridge on STRING, all 183 val knockdowns, 95% intervals:
+
+| run | step | pd | Δ pd | Δ mse_de | Δ ed | Δ ed, no-partner half |
+|---|---|---|---|---|---|---|
+| `overfit_small` (width 128, depth 3, seed 0) | 20k | 0.239 | +0.005 [−0.005, +0.017] | −0.005 [−0.012, +0.001] | −0.025 [−0.079, +0.019] | +0.056 [+0.017, +0.104] |
+| `small_seed1` (seed 1) | 20k | 0.241 | +0.007 [−0.005, +0.019] | −0.006 [−0.012, −0.000] | −0.024 [−0.073, +0.020] | +0.049 [+0.008, +0.103] |
+| `small_tiny` (width 64, depth 2) | 30k | 0.241 | +0.007 [−0.003, +0.017] | −0.005 [−0.012, +0.000] | −0.020 [−0.076, +0.027] | +0.041 [+0.000, +0.098] |
+| `small_nodrop` (no cond dropout) | 10k | 0.240 | +0.007 [−0.002, +0.015] | −0.005 [−0.010, −0.001] | −0.032 [−0.072, +0.001] | +0.027 [−0.000, +0.064] |
+| `small_noise1` (embedding noise sd 1.0) | 30k | 0.240 | +0.006 [−0.003, +0.015] | −0.005 [−0.009, −0.001] | −0.030 [−0.069, +0.000] | +0.022 [+0.002, +0.047] |
+| **`small_10k` (10k-step schedule)** | **7.5k** | **0.240** | **+0.006 [+0.001, +0.011]** | **−0.0035 [−0.006, −0.001]** | **−0.028 [−0.053, −0.008]** | **+0.004 [−0.012, +0.022]** |
+
+- **Seed 1 reproduces seed 0**: ed −0.022 / −0.024 / −0.011 at 10k / 20k / 30k, against −0.025 / −0.025 /
+  −0.013, and the same partner split.
+- **Final model: `runs/small_10k/step_7500.pt`** ([small_10k.yaml](../../configs/small_10k.yaml): latent-1,
+  width 128, depth 3, ridge drift and conditioning on STRING 256, cond dropout 0.5, 10k-step cosine
+  schedule). It is the only standalone checkpoint whose intervals all clear ridge on STRING: better
+  `pearson_delta`, `mse_de` and `energy_distance`, with `pearson_delta_de` tied (−0.006 [−0.018, +0.006]).
+  The strongest quarter gains −0.127 [−0.215, −0.067] in ed. Against ridge on ESM2 it is +0.071 in pd.
+  Picking the step on val is optimistic, so the test score will be lower.
+
+### The complex-partner split
+
+Tuhin's `partner_in_train` rule from section 6 (a CORUM complex partner among the training knockdowns)
+splits val into 91 knockdowns with a partner and 92 without.
+`python scripts/partner_split.py runs/<run> --steps <n> ...` reproduces every number here.
+
+| run, step | Δ ed, partner | Δ ed, no partner | Δ pd, partner | Δ pd, no partner |
+|---|---|---|---|---|
+| `overfit_small`, 5k | −0.038 [−0.060, −0.021] | +0.001 [−0.009, +0.011] | +0.002 | −0.004 |
+| `overfit_small`, 20k | −0.107 [−0.204, −0.039] | +0.056 [+0.017, +0.104] | +0.021 [+0.004, +0.038] | −0.010 |
+| `overfit_small`, 30k | −0.100 [−0.201, −0.025] | +0.073 [+0.029, +0.127] | +0.027 [+0.008, +0.046] | −0.009 |
+| **`small_10k`, 7.5k** | **−0.060 [−0.107, −0.026]** | **+0.004 [−0.012, +0.022]** | **+0.014 [+0.008, +0.021]** | **−0.002 [−0.010, +0.007]** |
+
+**The flow's gain over ridge does not hold on the no-partner half.** All of it sits on knockdowns with a
+partner in training. On the rest the final model ties ridge, and longer-trained models lose to it, by
+more with every step. That is the overfitting: the network memorises each training knockdown's residual
+and hands it to whichever val knockdown sits nearest in STRING space. With a complex partner, the
+nearest one is relevant; without one, it is noise.
+
+Other views of the same thing (details in the ledger):
+- **By similarity to the nearest training knockdown** (STRING, train-standardised): the farthest quarter
+  (cosine 0.67) loses +0.046 in ed at 10k and +0.127 at 30k; the other three gain 0.05–0.08. The
+  flow's correction is as large for far knockdowns as for near ones, and doubles from 10k to 30k.
+- **By true strength:** the weakest quarter loses +0.100 at 30k and the strongest gains −0.204.
+- **The shared field is part of it.** With the conditioning switched off at inference
+  (`evaluate.py --cond-scale 0`: ridge drift plus the unconditioned field), the no-partner half still
+  loses (+0.019 at 10k, +0.037 at 30k). One cell-level change is applied to every knockdown, sized for
+  the typical, stronger training knockdown.
+
+**A hybrid that uses the partner rule:** the flow for knockdowns with a partner, ridge for the rest. It
+beats ridge on pd, `mse_de` and ed with intervals clear of zero in every run and at every step from 10k
+on, including both seeds:
+- `overfit_small` at 20k: pd +0.010 [+0.002, +0.019], ed −0.053 [−0.103, −0.019];
+- `small_nodrop` at 20k: pd +0.016 [+0.007, +0.026], ed −0.055 [−0.104, −0.018].
+
+It has no tuned parameter, but the rule was found by looking at val, so only test can confirm it.
+
+### Fixes tried today that did not work
+
+- **Embedding noise sd 2.0:** no decay at all (ed −0.014 to −0.017 at every step), but it loses on
+  means (pd −0.005 to −0.007). Sd 1.0 is the better trade; neither beats the 10k schedule.
+- **Conditioning on STRING 64 while the drift keeps 256** (new `cond_embeddings` config key): loses on
+  means (pd −0.006 to −0.009) and still degrades on the no-partner half.
+- **Telling the network the predicted strength**, log‖ridge drift‖ (new `model.drift_cond: norm`):
+  no change. Its null field still hurts the no-partner half (+0.017 at 10k).
+- **Shrinking the conditioning at inference** (`--cond-scale 0.5`): ed −0.024 at 30k against −0.013, but
+  the no-partner half still loses.
+- **Not causes:** out-of-fold drift for training knockdowns has the same norm and shrinkage as the
+  full-fit drift val knockdowns get (best gain 1.06 vs 0.88), so the correction is not mis-calibrated.
+
+### STRING v11 check
+
+Tuhin's suggestion: the final configuration with STRING v11 (January 2019, before the screen) for
+both the drift and the conditioning, [small_10k_v11.yaml](../../configs/small_10k_v11.yaml), scored
+against ridge on v11 (pd 0.221, ed 0.523):
+
+| step | pd | Δ pd | Δ mse_de | Δ ed |
+|---|---|---|---|---|
+| 7,500 | 0.227 | +0.006 [+0.001, +0.011] | −0.004 [−0.007, −0.002] | −0.033 [−0.060, −0.011] |
+| 10,000 | 0.229 | +0.008 [+0.001, +0.015] | −0.006 [−0.010, −0.002] | −0.036 [−0.070, −0.009] |
+
+**The flow's win over ridge holds on the pre-screen network.** The partner split is the same: ed
+−0.073 with a partner, +0.007 [−0.011, +0.026] without. The v11 file is my
+`string_v11.0_400_256.npz` (built without `--largest-component`, which hardly matters with text mining
+in).
 
 ## What broke
 
@@ -179,6 +269,12 @@ Small-model variants, run one at a time on CPU (about 7 min each) with configs `
 - **STRING v11 files:** `version-11-0.string-db.org` returns 403; `stringdb-static.org` serves them.
 - **Duplicate work:** Tuhin and I both built the leakage check at the same time. We should pull
   before starting a new thread of work, and say on the issue who is taking it.
+- **Editing `src/` while a queue runs changes the queued runs.** Each new `train.py` or `evaluate.py`
+  imports the code as it is when it starts. One half-applied edit left `forward` using an attribute
+  that did not exist yet; it was fixed within seconds and no run picked it up. Apply each change in
+  one edit, and keep old configs working.
+- **Battery at 20% halved the speed** (about 5,000 cells/s, and scoring went from 20 s to 4 min per
+  checkpoint). Plug in for long queues.
 - **AWS `InsufficientInstanceCapacity`** for `g6e.xlarge`, `g6.xlarge` and `g5.xlarge` in our
   us-east-1 zone (11:50). Changing the instance type while it is stopped works
   (`aws ec2 modify-instance-attribute`); it was set back to `g6e.xlarge`.
@@ -191,33 +287,47 @@ Small-model variants, run one at a time on CPU (about 7 min each) with configs `
   - Outputs in `runs/embeddings/` and `runs/embeddings512/`.
   - Flow runs `runs/screen_C_p50_string/` and `runs/latent1_string_30k/`, plus
     `runs/overfit_{small,noise05,drop80}/` and `runs/small_*/`, each with `eval_val_<n>/` for every
-    scored checkpoint. `runs/latent1_string_30k/` also has `eval_train_<n>/`.
+    scored checkpoint. `runs/latent1_string_30k/` also has `eval_train_<n>/`;
+    `runs/overfit_small/` and `runs/small_strength/` also have `eval_val_<n>_cs0/` (and `_cs05/`) from
+    `--cond-scale`.
+  - **The final checkpoint is `runs/small_10k/step_7500.pt`.** It is gitignored like every run;
+    `configs/small_10k.yaml` retrains it in about 3 min on the laptop.
+  - CORUM in `data/raw/corum/corum_human.txt`, downloaded as the notebook does.
   - My leakage-check embeddings (built with the dropped `--channels` script) and
     `runs/embeddings_leak/`. They are superseded by Tuhin's `_lcc` files.
   - Tuhin can regenerate all of these with the two commands above, plus the download URLs in the
     `embed_string.py` docstring.
 - **Unmapped genes:** 10 of the 1,832 knockdowns are old gene symbols that STRING lacks (GARS,
   MARS, QARS, H3F3A and some histone genes). They get a zero row.
+- **Committed:** `cond_scale` and `drift_cond` in [model.py](../../src/pertflow/model.py),
+  `--cond-scale` in `evaluate.py`, `cond_embeddings` in `train.py` and `evaluate.py`,
+  [partner_split.py](../../scripts/partner_split.py), the `small_*` configs and
+  [docs/experiments.md](../experiments.md). Old configs and checkpoints load unchanged.
+- **Not scored:** `small_strength` at 30k (stopped on low battery; 10k and 20k showed no gain).
 - **Test split:** not touched.
 - **GPU instance:** stopped, type `g6e.xlarge`. No GPU time used today.
 
 ## Next
 
-- **Finish the small-model variants** and pick the final model by val. The current best is
-  `runs/overfit_small/step_20000.pt` or `step_30000.pt` (width 128, depth 3).
-- **Split the val results by "complex partner in training"**, as in Tuhin's analysis. A memorising
-  model can look fine on knockdowns with a partner and fail on those without.
-- **Baselines:** the headline baseline is ridge on STRING (0.234). ESM2 ridge stays as the original
-  yardstick.
-- **Other gene descriptions** to try with `compare_embeddings.py`, in order:
-  - RPE1 knockdown responses (Replogle 2022, same lab);
-  - DepMap co-essentiality;
-  - GO or Reactome;
-  - GenePT.
-- **Notebook:**
-  - Section 6 (Tuhin) can add the final flow model to the STRING comparison.
-  - The leakage table belongs beside it.
-  - The test split is scored once, at the end (#10).
-- **Optional:** add Apple GPU (`mps`) support to `train.py`; today everything ran on the CPU cores.
-- **Open for Suraj:** should the write-up switch the main conditioning to STRING, keeping ESM2 as
-  the comparison?
+- **Open for Suraj:**
+  - Which model goes to test: the standalone flow `runs/small_10k/step_7500.pt` (my pick; no rule
+    found on val), or the partner hybrid (flow where a CORUM partner is in training, ridge elsewhere).
+    The hybrid is stronger on val (ed −0.05) but its rule came from val. If both go to test, decide
+    that before scoring either, and score test once (#5, #10).
+  - Should the write-up switch the main conditioning to STRING, keeping ESM2 as the comparison? Every
+    result today says yes, and the v11 check removes the leakage worry.
+  - Whether to try the genome-wide K562 screen (Replogle 2022, ~9,800 knockdowns, same scPerturb
+    record). More training knockdowns means more held-out genes with a relative in training, which
+    is the limit found today. It needs its own controls per screen and the split kept by gene. It is
+    hours of download and preprocessing (~2M cells), with eight days to the deadline.
+- **Notebook (Tuhin):** section 6 can show the flow beside ridge on the partner split; per-knockdown
+  scores are in `runs/small_10k/eval_val_7500/per_pert.csv`. The leakage table and the v11 flow check
+  belong beside it.
+- **Overfitting ideas not yet tried** (check [docs/experiments.md](../experiments.md) first):
+  - embedding noise sd 1.0 with the 10k schedule;
+  - an ensemble of seeds;
+  - conditioning only on knockdowns' CORUM or STRING neighbourhood (a kNN residual) instead of the raw
+    embedding.
+- **Other gene descriptions** for `compare_embeddings.py`: RPE1 responses, DepMap co-essentiality,
+  GO/Reactome, GenePT.
+- **Optional:** Apple GPU (`mps`) support in `train.py`.

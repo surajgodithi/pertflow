@@ -51,6 +51,8 @@ slurm/          train.sbatch
   gives gene modules or the MLP-like model. Everything else stays identical, so it is both the
   ablation and the fallback if D underperforms.
 - Checkpoints resume with `--resume`, so a requeued or interrupted job costs minutes.
+- **Check [docs/experiments.md](docs/experiments.md) before starting a run** and add a line when one is
+  scored. It lists every model, embedding and fix tried, with its verdict, so nothing is run twice.
 - Verify the pipeline on synthetic data (`make_synthetic.py` + `configs/smoke.yaml`) before
   spending GPU hours. It runs on a laptop CPU in a few minutes.
 
