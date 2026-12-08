@@ -36,6 +36,9 @@
   [partner_split.py](../../scripts/partner_split.py).
 - **Evening: scored the final model on test, once.** It beats ridge on STRING (see "Test" under
   Results). AWS still had no `g6e.xlarge` capacity at 14:20, so Suraj chose to score it on the laptop.
+- **Figures:** new script [make_figures.py](../../scripts/make_figures.py) draws six PNGs into
+  [docs/figures/](../figures/README.md) from the evaluation outputs: five test figures and one
+  validation figure. Nothing is rescored. The captions are in that folder's README.
 
 ## Decisions and why
 
@@ -122,6 +125,15 @@ gain.
   +0.008 against +0.009. Only `pearson_delta_de` is a little higher (+0.009 against +0.006), within
   noise. Falling back to ridge on the no-partner half gives up that small gain. The standalone
   headline, fixed before scoring, was the right choice.
+
+**Size of the predicted change.** Both models get the direction of strong responses right but shrink
+their size. Regress each knockdown's predicted mean change on its observed change, over 2,000 genes:
+- for the four strongest test knockdowns the slope is 0.11–0.21 for the flow and 0.10–0.16 for
+  ridge;
+- across the strongest quarter the median slope is 0.30 for the flow and 0.28 for ridge.
+
+Tuhin's [write-up](2026-12-08-write-up.md) finds the same along the change direction (observed cells
+move about 10 units, predictions 1–2). See [test_cells.png](../figures/test_cells.png).
 
 ### Ridge on STRING vs ESM2 (val)
 
@@ -393,6 +405,8 @@ in).
     the Mac). On AWS, `g6e.xlarge` had no capacity in us-east-1c from 11:50 to 14:20, with more than
     40 retries. The retry job (`aws_test.sh` in the cpu-screen session's notes folder) was stopped
     when Suraj chose the laptop; it is no longer needed.
+- **Figures:** six PNGs in [docs/figures/](../figures/README.md), committed, with
+  `scripts/make_figures.py`. They are not in the notebook or the repository README yet.
 - **GPU instance:** stopped, type `g6e.xlarge`. No GPU time used today.
 
 ## Next
@@ -405,6 +419,10 @@ in).
 - **Write-up (#10):** the headline is the standalone flow against ridge on STRING and on ESM2, overall
   and on the strongest quarter. The partner split goes beside it, labelled as a rule found on val. On
   test the hybrid does not beat the standalone flow.
+- **Figures (Tuhin):** add a results section to the repository [README](../../README.md) with
+  `test_scores.png`, `test_vs_ridge.png` and `test_cells.png`. The README still describes design D on
+  ESM2; it should describe the final model instead. Drop into the notebook any figure that its own plots
+  do not already cover.
 - **Open for Suraj:**
   - Should the write-up switch the main conditioning to STRING, keeping ESM2 as the comparison? Every
     result today says yes, and the v11 check removes the leakage worry.
