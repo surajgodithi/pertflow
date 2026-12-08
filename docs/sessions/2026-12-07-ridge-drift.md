@@ -1,4 +1,4 @@
-# 2026-12-07 (night) — Ridge drift built, checked, and the new main run started
+# 2026-12-07 (night) — Ridge drift: built, checked, run, and stopped below ridge
 
 ## What happened
 
@@ -14,7 +14,9 @@
   - `model.drift: ridge | none`, default `none`: old configs and `runs/d2000_plain` load unchanged.
   - `configs/d2000.yaml`: drift on, `perts_per_batch: 4`, `cells_per_pert: 32`, `steps: 60000`.
     `configs/smoke.yaml` also uses the drift, so the smoke test covers it.
-- Started the new main run as `runs/d2000` on the L40S (#4).
+- Ran it as `runs/d2000` on the L40S (#4), 20:56–22:52 PT; **stopped by hand at step 22,000 of
+  60,000** (about 2 h, roughly $3.70) because validation sat below ridge and mean shift from step
+  5,000 on.
 
 ## Decisions and why
 
@@ -47,12 +49,15 @@ Real data, laptop CPU (20 steps, `--resume` to 30, `evaluate.py --split val --ma
 runs end to end; flow 0.0833 vs ridge 0.0828 `pearson_delta`, i.e. the drift buffer was restored.
 
 New run (`runs/d2000`): 422 cells/s compiled, 22.8 GB GPU memory, loss 0.253 (step 100) →
-0.150 (5,200). Validation on train.py's 32 knockdowns, against the plain-flow report's table:
+0.150 (5,200) → 0.146 (22,000), the same floor as the plain flow. Validation on train.py's 32 knockdowns, against the plain-flow report's table:
 
 | step | pearson_delta | pearson_delta_de | mse_de | energy_distance |
 |---|---|---|---|---|
 | 0 (= ridge, by construction) | 0.114 | 0.237 | 0.090 | 0.724 |
 | 5,000 | 0.057 | 0.158 | 0.096 | 0.774 |
+| 10,000 | 0.050 | 0.167 | 0.096 | 0.766 |
+| 15,000 | 0.045 | 0.149 | 0.097 | 0.779 |
+| 20,000 | 0.048 | 0.150 | 0.096 | 0.776 |
 | *mean shift* | *0.072* | *0.165* | *0.100* | *0.790* |
 | *plain flow, best (5,000)* | *0.029* | *0.104* | *0.101* | *0.795* |
 
@@ -67,25 +72,27 @@ regularises it, so it memorises noise that does not transfer through ESM2.
 - `self.drift = None` followed by `register_buffer("drift", ...)` raises "attribute already
   exists"; use `register_buffer("drift", None)` for the no-drift case.
 - Instance start hit InsufficientInstanceCapacity 15 times (20:17–20:53 PT) before succeeding.
+- A background watcher meant to report at step 10,000 never fired, so the run went ~45 min past
+  the agreed recheck. Check validation by hand (command below) rather than trusting a loop.
 
 ## State
 
-- Committed and pushed: code, configs, README row for `model.drift`.
-- **`runs/d2000` is training** on `i-037c99370340e16d4`, tmux session `train`, started 20:56 PT
-  (`PYTHONPATH=src .venv/bin/python scripts/train.py configs/d2000.yaml --resume`, output also in
-  `runs/d2000.log`). 60k steps should take about 5.2 h, finishing around 02:15 PT on 12-08; the
-  instance stops itself an hour after.
+- Committed and pushed: code, configs, README row for `model.drift`, this report.
+- `runs/d2000` stopped at step 22,000. `best.pt` is from step 5,000 (0.057). Copies: laptop
+  `runs/d2000/` (no `last.pt`, plus `train_stdout.log`), `s3://pertflow-645111675470/runs/d2000/`
+  (same), and the instance's disk (with `last.pt`, so `--resume` works). Not evaluated on test.
+- Instance `i-037c99370340e16d4` stopped.
 - Local only (gitignored): `data/synthetic300`, `runs/synth_*`, `runs/synth300_*`, `runs/real_check`.
 
 ## Next
 
-- **Waiting on Suraj: keep `runs/d2000` running or stop it** (step 5,000 is below ridge; see
-  Results). Options if stopped: condition the correction on `d(p)` instead of ESM2, drop the
-  knockdown conditioning from `f` (ridge means + a shared model of the spread), or regularise
-  the correction more (dropout on the knockdown conditioning, lower lr).
-- Check validation every 5,000 steps against the table in the plain-flow report (ridge 0.114,
-  mean shift 0.072 on train.py's 32 val knockdowns):
-  `scripts/aws/ec2.sh ssh 'grep val_ pertflow/runs/d2000/log.jsonl | tail'`. If it never rises
-  above 0.114, the flow adds nothing to ridge's means; energy distance (ridge 0.724) is then the
-  remaining question.
-- When done: `evaluate.py runs/d2000` on the instance (#5), `ec2.sh pull d2000`, stop the instance.
+- **Decide the next design with Suraj.** Neither flow run beats mean shift on validation means; on
+  real data the network's knockdown-specific output does not transfer through ESM2. Options:
+  - drop the knockdown conditioning from `f` (ridge supplies the means, `f` models only the
+    shared spread of cells): means equal ridge by construction, so the question becomes
+    whether energy distance beats ridge's 0.724;
+  - condition `f` on `d(p)` instead of ESM2, so the correction inherits ridge's smoothness;
+  - regularise the correction (dropout on the knockdown conditioning, lower lr).
+  The cheapest test of each is a short run: validation at 5,000 steps has been decisive both times.
+- For the write-up (#10), the current honest result is: ridge > mean shift > ridge+flow > plain
+  flow on means, with both flow runs as ablations.
