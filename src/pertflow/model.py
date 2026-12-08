@@ -15,6 +15,10 @@ The drift sets a fixed term added to the network's output, v(x, t | p) = d(p) + 
 
 cond_dropout (default 0 = off) is the probability, in training only, that a cell's knockdown
 conditioning (h and the context tokens) is swapped for a learned null. The drift is never dropped.
+
+cond_noise (default 0 = off) is the standard deviation of Gaussian noise added, in training only,
+to each cell's layer-normalised knockdown embedding. It blurs the exact embedding, so the network
+cannot key a memorised response to one training knockdown, only to a neighbourhood of embeddings.
 """
 
 from __future__ import annotations
@@ -83,9 +87,9 @@ class PerturbationEncoder(nn.Module):
     pretrained embeddings (e.g. ESM2) it can encode perturbations never seen in training; without
     one it learns a free embedding per perturbation (the one-hot ablation)."""
 
-    def __init__(self, n_perts: int, dim: int, n_tokens: int, table: np.ndarray | None):
+    def __init__(self, n_perts: int, dim: int, n_tokens: int, table: np.ndarray | None, noise: float = 0.0):
         super().__init__()
-        self.n_tokens = n_tokens
+        self.n_tokens, self.noise = n_tokens, noise
         if table is None:
             self.table = None
             self.embed = nn.Embedding(n_perts, dim)
@@ -99,7 +103,10 @@ class PerturbationEncoder(nn.Module):
 
     def forward(self, pert: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         raw = self.embed(pert) if self.table is None else self.table[pert]
-        h = self.mlp(self.norm(raw))
+        z = self.norm(raw)
+        if self.training and self.noise > 0:
+            z = z + self.noise * torch.randn_like(z)
+        h = self.mlp(z)
         return h, self.to_tokens(h).view(len(pert), self.n_tokens, -1)
 
 
@@ -108,7 +115,7 @@ class VelocityField(nn.Module):
                  tokenizer: str = "gene", n_latent_tokens: int = 64, dim: int = 256, depth: int = 6,
                  heads: int = 8, n_pert_tokens: int = 4, mlp_ratio: float = 4.0,
                  grad_checkpoint: bool = False, drift: str = "none", drift_table: np.ndarray | None = None,
-                 cond_dropout: float = 0.0):
+                 cond_dropout: float = 0.0, cond_noise: float = 0.0):
         super().__init__()
         if tokenizer not in ("gene", "latent"):
             raise ValueError(f"unknown tokenizer {tokenizer!r}")
@@ -130,7 +137,7 @@ class VelocityField(nn.Module):
         nn.init.zeros_(self.head.weight)
         nn.init.zeros_(self.head.bias)
 
-        self.pert_encoder = PerturbationEncoder(n_perts, dim, n_pert_tokens, pert_table)
+        self.pert_encoder = PerturbationEncoder(n_perts, dim, n_pert_tokens, pert_table, cond_noise)
         self.cond_dropout = cond_dropout
         if cond_dropout > 0:
             self.null_h = nn.Parameter(torch.zeros(dim))

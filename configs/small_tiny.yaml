@@ -1,0 +1,41 @@
+# Small-model variant of overfit_small.yaml: width 64 and depth 2, even less capacity
+data_dir: data/processed/replogle_k562
+embeddings: data/processed/replogle_k562/string_400_256.npz
+run_dir: runs/small_tiny
+
+model:
+  tokenizer: latent
+  n_latent_tokens: 1
+  dim: 64
+  depth: 2
+  heads: 4
+  n_pert_tokens: 4
+  pert_encoding: esm
+  grad_checkpoint: false
+  drift: ridge
+  cond_dropout: 0.5
+
+train:
+  steps: 30000
+  perts_per_batch: 4
+  cells_per_pert: 32
+  lr: 3.0e-4
+  weight_decay: 0.01
+  warmup: 2000
+  grad_clip: 1.0
+  sigma: 0.05
+  ema: 0.999
+  ot: true
+  amp: none
+  compile: false
+  log_every: 500
+  ckpt_every: 2500
+  keep_every: 5000
+  seed: 0
+
+eval:
+  every: 5000
+  val_perts: 32
+  cells: 64
+  ode_steps: 10
+  ode_method: midpoint
