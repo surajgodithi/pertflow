@@ -2,6 +2,8 @@
 
 Newest first. Format and expectations are in [CLAUDE.md](../../CLAUDE.md).
 
+- [2026-12-10 — README and report figures](2026-12-10-readme-figures.md) — README rewritten for the
+  STRING flow with a results section; `val_training_length.png` and `test_cells.png` added to the notebook.
 - [2026-12-08 — Write-up of the final model (#10)](2026-12-08-write-up.md) — notebook rewritten
   around the STRING flow; sections 4, 5 and 7 written; whole notebook runs top to bottom; retrain
   of `small_10k` reproduces the scored model on val.
