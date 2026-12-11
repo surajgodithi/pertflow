@@ -250,7 +250,7 @@ function buildWhy() {
   // after the knockdown: same cells, each moved by its own amount
   const moved = [[70, 40], [150, 60], [200, 38], [262, 55], [95, 112], [178, 115], [240, 108]];
   moved.forEach(([x, y]) => cell(svg, XB + x, YB + y, FLOW));
-  text(svg, XB + BOX_W / 2, YB + BOX_H + 32, "predicted cells after the knockdown", "svg-label small flow");
+  text(svg, XB + BOX_W / 2, YB + BOX_H + 32, "predicted cells after knockdown", "svg-label small flow");
 }
 
 // ============================================================ 3. What flow matching looks like

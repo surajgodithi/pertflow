@@ -48,7 +48,7 @@ Presenter notes (press N) carry the script lines and timings.
    average. Footer: the *Nature Methods* benchmark citation (Ahlmann-Eltze, Huber & Anders 2025).
 2. **Why flow matching?** Two rows, same illustrated cells as section 1. Diffusion (muted, "not
    tested here"): random noise → remove noise → a generated cloud of cells. Flow matching (what we
-   used): the real cells before the change → move them → predicted cells after the knockdown. No
+   used): the real cells before the change → move them → predicted cells after knockdown. No
    mention of the guest speaker on screen.
 3. **What flow matching looks like.** Fictional dots side by side: ridge's arrows are all the same
    (cloud keeps its shape); flow matching's arrows differ (shape changes). Replay moves the dots;
