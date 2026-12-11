@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PertFlow: predicting how a population of cells responds</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body class="hide-cues">
+    <main id="story">
+      <!-- 0. Title -->
+      <section class="scene title-slide" id="s0" data-scene="0" aria-labelledby="h0">
+        <div class="title-block">
+          <h1 id="h0" class="sr-only">PertFlow</h1>
+          <svg id="v0" viewBox="0 0 1200 600" role="img" aria-label="PertFlow, written inside a large illustrated cell, surrounded by smaller cells."></svg>
+          <p class="names">Suraj Godithi &nbsp;·&nbsp; Tuhin Chatterjee</p>
+        </div>
+      </section>
+
+      <!-- 1. The problem (Suraj) -->
+      <section class="scene" id="s1" data-scene="1" aria-labelledby="h1">
+        <aside class="cue"><span><strong>Suraj · 0:00–1:00.</strong> Introduce yourselves and the question. Press Play: the dimmer turns the gene down, not off. “On the left, every cell shifts by the same amount. On the right, some shift more and some barely move. The average is the same, but the story is different.” Then the benchmark: simple models are harder to beat than you'd think.</span><span class="keys">↓ ↑ section · P play/replay · N notes · F full screen</span></aside>
+        <header>
+          <p class="kicker"><b>01</b></p>
+          <h2 id="h1">When you turn down one gene, can you predict how a whole population of cells responds?</h2>
+        </header>
+        <div class="stage single">
+          <svg id="v1" viewBox="0 0 1200 520" role="img" aria-label="A dimmer labelled gene activity, turned down but not off. Beside it, two copies of the same nine illustrated cells. Left: every cell shifts the same amount. Right: some shift more, some a little, some barely. Both groups have the same average, marked by matching center markers."></svg>
+        </div>
+        <p class="caption">Same average, <strong>different story</strong>: did most cells respond, or only a few?</p>
+        <footer>
+          <div class="controls"><button type="button" class="play" data-for="1">Play</button></div>
+          <p class="badge">Illustration, not experimental data · fictional cells</p>
+          <p class="cite">Why start with a strong baseline: in one <i>Nature Methods</i> benchmark, none of the deep-learning models tested beat the simple baselines. Ahlmann-Eltze, Huber &amp; Anders (2025), <a href="https://www.nature.com/articles/s41592-025-02772-6">nature.com/articles/s41592-025-02772-6</a></p>
+        </footer>
+      </section>
+
+      <!-- 2. Why flow matching? (Suraj) -->
+      <section class="scene" id="s2" data-scene="2" aria-labelledby="h2">
+        <aside class="cue"><span><strong>Suraj · 1:00–1:45.</strong> How we got here: virtual cells and diffusion from a class talk, then flow matching from Peter. “A standard diffusion model generates a cloud by starting with noise and gradually removing it. We already had a useful starting point: the cells before the change. We wanted a model that starts there and moves that cloud.” Diffusion was another option; we didn't compare the two head to head.</span><span class="keys">↓ ↑ section · N notes · F full screen</span></aside>
+        <header>
+          <p class="kicker"><b>02</b></p>
+          <h2 id="h2">Why Flow Matching</h2>
+        </header>
+        <div class="stage single">
+          <svg id="v2" viewBox="0 0 1100 440" role="img" aria-label="Two rows. Diffusion, not tested here: starts from random noise, removes noise, and ends with a generated cloud of cells. Flow matching, what we used: starts from the real cells before the change and moves them to the predicted cells after the knockdown."></svg>
+        </div>
+        <p class="caption">Diffusion builds a cloud from noise. <strong>Flow matching can start from the real cells</strong> and move them.</p>
+        <footer><p class="badge">Illustration, not experimental data · diffusion was an option we did not test</p></footer>
+      </section>
+
+      <!-- 3. What flow matching looks like (Suraj) -->
+      <section class="scene" id="s3" data-scene="3" aria-labelledby="h3">
+        <aside class="cue"><span><strong>Suraj · 1:45–2:30.</strong> “Think of each dot as a cell. Ridge gives every dot the same shift, so the cloud moves but keeps its shape. Flow matching lets the arrows differ depending on where a dot starts, so the shape can change too.” Optional: press P to replay the move. “Those arrows show how the model moves the dots. We didn't track individual cells over time.” Hand over: “Tuhin will show how we put those two ideas together and what we got.”</span><span class="keys">↓ ↑ section · P replay · N notes · F full screen</span></aside>
+        <header>
+          <p class="kicker"><b>03</b></p>
+          <h2 id="h3">What Flow Matching Looks Like</h2>
+        </header>
+        <div class="stage pair">
+          <figure>
+            <figcaption class="ridge">Ridge: one shared shift</figcaption>
+            <svg id="v3a" viewBox="0 0 600 500" role="img" aria-label="Faint grey starting dots; a few identical blue arrows; the blue cloud has the same shape, moved. Its center is marked."></svg>
+          </figure>
+          <figure>
+            <figcaption class="flow">Flow matching: arrows can differ</figcaption>
+            <svg id="v3b" viewBox="0 0 600 500" role="img" aria-label="The same starting dots; a few orange arrows of different lengths; the orange cloud has the same center as ridge's but a different shape."></svg>
+          </figure>
+        </div>
+        <p class="caption">Same center, but with flow matching <strong>the shape can change too</strong>.</p>
+        <footer>
+          <div class="controls"><button type="button" class="play" data-for="3">Replay</button></div>
+          <p class="badge">Fictional dots · arrows show how the model moves dots, not cells tracked over time</p>
+        </footer>
+      </section>
+
+      <!-- 4. What we built (Tuhin) -->
+      <section class="scene" id="s4" data-scene="4" aria-labelledby="h4">
+        <aside class="cue"><span><strong>Tuhin · 2:30–3:20.</strong> “We used a public dataset with measured responses to gene knockdowns, and held some knockdowns out of training, so we had real measurements to compare against.” Point at the split bar. “Instead of asking flow matching to predict the whole response on its own, we gave it ridge's prediction as a starting point. Ridge handles the shared shift; flow learns the extra adjustment for each cell.” Both models got the same gene information from STRING, so the comparison is about what flow added.</span><span class="keys">↓ ↑ section · N notes · F full screen</span></aside>
+        <header>
+          <p class="kicker"><b>04</b></p>
+          <h2 id="h4">What We Built</h2>
+        </header>
+        <div class="stage single">
+          <svg id="v4" viewBox="0 0 1200 330" role="img" aria-label="Ridge: every cell gets the same arrow. Plus flow: each cell gets its own small adjustment. Equals PertFlow: each cell's final move."></svg>
+        </div>
+        <div class="facts">
+          <div class="fact">
+            <p class="fhead">Public data, with knockdowns held out</p>
+            <div class="split" role="img" aria-label="1,283 knockdowns for training, 183 for validation, 366 held out for testing.">
+              <span class="seg train" style="--n:1283">1,283 train</span>
+              <span class="seg val" style="--n:183"></span>
+              <span class="seg test" style="--n:366">366 test</span>
+            </div>
+            <p class="ftext">Test knockdowns were never seen in training, so every prediction is checked against a real measurement. <span class="src">Replogle et al. 2022, K562 CRISPRi</span></p>
+          </div>
+          <div class="fact">
+            <p class="fhead">Same gene inputs for both models</p>
+            <svg class="mini-net" viewBox="0 0 220 70" aria-hidden="true">
+              <g stroke="#c2c0b6" stroke-width="4"><line x1="20" y1="35" x2="70" y2="15"/><line x1="70" y1="15" x2="120" y2="40"/><line x1="20" y1="35" x2="120" y2="40"/><line x1="120" y1="40" x2="170" y2="18"/><line x1="170" y1="18" x2="205" y2="50"/><line x1="120" y1="40" x2="205" y2="50"/></g>
+              <g fill="#0f766e"><circle cx="20" cy="35" r="10"/><circle cx="70" cy="15" r="10"/><circle cx="120" cy="40" r="10"/></g>
+              <g fill="#7b3fa0"><circle cx="170" cy="18" r="10"/><circle cx="205" cy="50" r="10"/></g>
+            </svg>
+            <p class="ftext"><b>STRING</b>, a map of which proteins are connected, describes each gene. So the comparison is about what flow added.</p>
+          </div>
+        </div>
+        <footer><p class="badge">Diagram: illustration · data split: real</p></footer>
+      </section>
+
+      <!-- 5. Results (Tuhin) -->
+      <section class="scene" id="s5" data-scene="5" aria-labelledby="h5">
+        <aside class="cue"><span><strong>Tuhin · 3:20–4:10.</strong> Left: “The average response barely improved: correlation with the measured average shifts went from 0.271 to 0.280.” Right: “The clearer gain was in matching the whole population. Energy distance, which compares the predicted cloud with the measured cloud, dropped from 0.593 to 0.548. Lower is better. That's about an 8 percent drop in that score, not an 8 percent gain in accuracy.” Then thanks.</span><span class="keys">↓ ↑ section · N notes · F full screen</span></aside>
+        <header>
+          <p class="kicker"><b>05</b></p>
+          <h2 id="h5">Results</h2>
+        </header>
+        <div class="stage results-stage">
+          <p class="setup">366 held-out knockdowns · same STRING gene inputs for both models</p>
+          <div class="cmp">
+            <div class="card">
+              <div class="chead"><p class="cname">Average-shift correlation</p><p class="dir up">↑ higher is better</p></div>
+              <p class="cwhat">How well the predicted average change matches the measured one</p>
+              <div class="bars" data-max="0.35">
+                <div class="bar ridge"><span class="who">Ridge</span><span class="track"><span class="fill" style="--v:0.271"></span></span><span class="val">0.271</span></div>
+                <div class="bar flow"><span class="who">PertFlow</span><span class="track"><span class="fill" style="--v:0.280"></span></span><span class="val">0.280</span></div>
+              </div>
+              <p class="delta">+0.009: <b>barely changed</b></p>
+            </div>
+            <div class="card">
+              <div class="chead"><p class="cname">Energy distance</p><p class="dir down">↓ lower is better</p></div>
+              <p class="cwhat">How far the predicted cloud is from the measured cloud</p>
+              <div class="bars" data-max="0.7">
+                <div class="bar ridge"><span class="who">Ridge</span><span class="track"><span class="fill" style="--v:0.593"></span></span><span class="val">0.593</span></div>
+                <div class="bar flow"><span class="who">PertFlow</span><span class="track"><span class="fill" style="--v:0.548"></span></span><span class="val">0.548</span></div>
+              </div>
+              <p class="delta">−0.045: <b>about 8% lower score</b>, not 8% more accurate</p>
+            </div>
+          </div>
+        </div>
+        <footer><p class="badge">Real test results · Replogle et al. 2022, K562 CRISPRi screen · bars start at zero</p></footer>
+      </section>
+    </main>
+
+    <nav class="dots" aria-label="Slides">
+      <a href="#s0" aria-label="Title"></a>
+      <a href="#s1" aria-label="Slide 1: The problem"></a>
+      <a href="#s2" aria-label="Slide 2: Why flow matching"></a>
+      <a href="#s3" aria-label="Slide 3: What flow matching looks like"></a>
+      <a href="#s4" aria-label="Slide 4: What we built"></a>
+      <a href="#s5" aria-label="Slide 5: Results"></a>
+    </nav>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
