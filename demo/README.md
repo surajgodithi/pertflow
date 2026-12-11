@@ -38,7 +38,7 @@ final state immediately and scrolling is instant.
 ## Sections
 
 A title slide (PertFlow, Suraj Godithi · Tuhin Chatterjee), then five slides following the 5-minute
-script. Suraj presents 1–3 (0:00–2:30), Tuhin 4–5 (2:30–5:00). Slide titles: The problem's
+script. Tuhin presents 1–3 (0:00–2:30), Suraj 4–5 (2:30–5:00). Slide titles: The problem's
 question, then Why Flow Matching, What Flow Matching Looks Like, What We Built, Results.
 Presenter notes (press N) carry the script lines and timings.
 
@@ -55,7 +55,8 @@ Presenter notes (press N) carry the script lines and timings.
    the badge says arrows are how the model moves dots, not cells tracked over time.
 4. **What we built.** Ridge (shared shift) + Flow (cell-specific adjustment) = PertFlow, with two
    cards: the real held-out split (1,283 train / 183 val / 366 test knockdowns) and STRING as the
-   same gene input for both models.
+   same gene input for both models, with one line comparing ridge on ESM2 and on STRING
+   (correlation 0.19 → 0.27 on the test knockdowns).
 5. **Results.** Two scorecards with full values and better-direction labels: average-shift
    correlation 0.271 → 0.280 (barely changed), energy distance 0.593 → 0.548 (about 8% lower score,
    not 8% more accurate).

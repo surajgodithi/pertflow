@@ -1,10 +1,10 @@
 PERTFLOW | 5-MINUTE SCRIPT
 
-SURAJ | 0:00–2:30
+TUHIN | 0:00–2:30
 
 [Title | PertFlow, with our names. Hold briefly.]
 
-Hi, I'm Suraj, and this is Tuhin. Our project is called PertFlow.
+Hi, I'm Tuhin and this is Suraj. Our project is called PertFlow.
 
 [1. The problem | Press Play: the gene dimmer turns down, then the two groups of cells move. Labelled as an illustration.]
 
@@ -22,22 +22,24 @@ A talk from Xaira in our class got us interested in virtual cells and diffusion.
 
 Think of each dot as a cell. On the left, ridge gives every dot the same shift, so the cloud moves but keeps its shape. On the right, flow matching lets the arrows differ depending on where a dot starts, so the shape can change, too. Both clouds end up with the same center. Those arrows show how the model moves the dots. We didn't track individual cells over time.
 
-Tuhin will show how we put those two ideas together and what we got.
+Suraj will show how we put those two ideas together and what we got.
 
-TUHIN | 2:30–5:00
+SURAJ | 2:30–5:00
 
 [4. What We Built | Ridge + Flow = PertFlow. Then the data split bar and the STRING card.]
 
-We used a public dataset with measured responses to about 1,800 gene knockdowns. We held 366 of them out of training, so when we tested the models, we had real measurements to compare against for changes the models hadn't seen.
+We used a public Perturb-seq screen from Replogle 2022: about 300,000 leukemia cells and 1,832 knockdowns. We held out 366 of them completely. We chose the model on a separate validation set and scored the test set once, at the end, so every number you'll see is on genes the model never saw.
 
-Instead of asking flow matching to predict the whole response on its own, we gave it ridge's prediction as a starting point. Ridge handles the shared shift. Flow learns the extra adjustment for each cell. Both models got the same information about the genes from STRING, a map of which proteins are connected. That made the comparison about what the flow model added.
+Our first version was a big transformer, and it didn't beat ridge. It just memorized the training genes. So instead of asking flow matching to predict the whole response on its own, we gave it ridge's prediction as a starting point. Ridge handles the shared shift. Flow learns the extra adjustment for each cell.
+
+We also changed how we describe a gene. We started with ESM2, a protein language model that reads the gene's protein sequence, then switched to STRING, a map of which proteins work together. Genes in the same complex respond almost the same way, and STRING knows those partners much better. That switch alone took ridge's correlation from 0.19 to 0.27. So both models here use STRING, and the comparison is just about what flow added.
 
 [5. Results | Two scorecards. Left card first, then right.]
 
-The average response barely improved. The correlation with the measured average shifts went from 0.271 to 0.280. The clearer gain was in how well we matched the whole population. Energy distance, which compares the predicted cloud with the measured cloud, dropped from 0.593 to 0.548. Lower is better. That's about an 8 percent drop in that score, not an 8 percent gain in accuracy.
+The average response barely improved: correlation went from 0.271 to 0.280. The real gain is the thing Tuhin set up at the start: the whole population, not just the average. Energy distance compares the predicted cloud with the measured one, and it dropped from 0.593 to 0.548. Lower is better. That's about an 8 percent drop in that score, not 8 percent more accurate. Flow won on 64 percent of the held-out knockdowns, and on 83 percent of the strongest quarter.
 
-There are limits. Both models still tend to predict too small a shift when the real response is strong. And across our experiments, changing how we represented the genes helped more than switching from ridge to flow.
+There are limits. Both models predict too small a shift when the real response is strong. And in strong knockdowns, some cells barely respond, and our model doesn't capture that group. The next step is a public genome-wide version of this screen, with about 9,800 knockdowns, so more new genes have a relative to learn from.
 
-So the takeaway is modest: ridge was already strong, and flow helped us get closer to the measured population without changing the average prediction much. Thanks.
+So the takeaway is modest: ridge was already strong, flow helped us match the population, and describing the genes better helped even more. Thanks.
 
 Benchmark citation (slide 1 footer): Ahlmann-Eltze, Huber & Anders, "Deep-learning-based gene perturbation effect prediction does not yet outperform simple linear baselines," Nature Methods (2025). https://www.nature.com/articles/s41592-025-02772-6

@@ -17,9 +17,9 @@
         </div>
       </section>
 
-      <!-- 1. The problem (Suraj) -->
+      <!-- 1. The problem (Tuhin) -->
       <section class="scene" id="s1" data-scene="1" aria-labelledby="h1">
-        <aside class="cue"><span><strong>Suraj · 0:00–1:00.</strong> Introduce yourselves and the question. Press Play: the dimmer turns the gene down, not off. “On the left, every cell shifts by the same amount. On the right, some shift more and some barely move. The average is the same, but the story is different.” Then the benchmark: simple models are harder to beat than you'd think.</span><span class="keys">↓ ↑ section · P play/replay · N notes · F full screen</span></aside>
+        <aside class="cue"><span><strong>Tuhin · 0:00–1:00.</strong> Introduce yourselves and the question. Press Play: the dimmer turns the gene down, not off. “On the left, every cell shifts by the same amount. On the right, some shift more and some barely move. The average is the same, but the story is different.” Then the benchmark: simple models are harder to beat than you'd think.</span><span class="keys">↓ ↑ section · P play/replay · N notes · F full screen</span></aside>
         <header>
           <p class="kicker"><b>01</b></p>
           <h2 id="h1">When you turn down one gene, can you predict how a whole population of cells responds?</h2>
@@ -35,9 +35,9 @@
         </footer>
       </section>
 
-      <!-- 2. Why flow matching? (Suraj) -->
+      <!-- 2. Why flow matching? (Tuhin) -->
       <section class="scene" id="s2" data-scene="2" aria-labelledby="h2">
-        <aside class="cue"><span><strong>Suraj · 1:00–1:45.</strong> How we got here: virtual cells and diffusion from a class talk, then flow matching from Peter. “A standard diffusion model generates a cloud by starting with noise and gradually removing it. We already had a useful starting point: the cells before the change. We wanted a model that starts there and moves that cloud.” Diffusion was another option; we didn't compare the two head to head.</span><span class="keys">↓ ↑ section · N notes · F full screen</span></aside>
+        <aside class="cue"><span><strong>Tuhin · 1:00–1:45.</strong> How we got here: virtual cells and diffusion from a class talk, then flow matching from Peter. “A standard diffusion model generates a cloud by starting with noise and gradually removing it. We already had a useful starting point: the cells before the change. We wanted a model that starts there and moves that cloud.” Diffusion was another option; we didn't compare the two head to head.</span><span class="keys">↓ ↑ section · N notes · F full screen</span></aside>
         <header>
           <p class="kicker"><b>02</b></p>
           <h2 id="h2">Why Flow Matching</h2>
@@ -49,9 +49,9 @@
         <footer><p class="badge">Illustration, not experimental data · diffusion was an option we did not test</p></footer>
       </section>
 
-      <!-- 3. What flow matching looks like (Suraj) -->
+      <!-- 3. What flow matching looks like (Tuhin) -->
       <section class="scene" id="s3" data-scene="3" aria-labelledby="h3">
-        <aside class="cue"><span><strong>Suraj · 1:45–2:30.</strong> “Think of each dot as a cell. Ridge gives every dot the same shift, so the cloud moves but keeps its shape. Flow matching lets the arrows differ depending on where a dot starts, so the shape can change too.” Optional: press P to replay the move. “Those arrows show how the model moves the dots. We didn't track individual cells over time.” Hand over: “Tuhin will show how we put those two ideas together and what we got.”</span><span class="keys">↓ ↑ section · P replay · N notes · F full screen</span></aside>
+        <aside class="cue"><span><strong>Tuhin · 1:45–2:30.</strong> “Think of each dot as a cell. Ridge gives every dot the same shift, so the cloud moves but keeps its shape. Flow matching lets the arrows differ depending on where a dot starts, so the shape can change too.” Optional: press P to replay the move. “Those arrows show how the model moves the dots. We didn't track individual cells over time.” Hand over: “Suraj will show how we put those two ideas together and what we got.”</span><span class="keys">↓ ↑ section · P replay · N notes · F full screen</span></aside>
         <header>
           <p class="kicker"><b>03</b></p>
           <h2 id="h3">What Flow Matching Looks Like</h2>
@@ -73,9 +73,9 @@
         </footer>
       </section>
 
-      <!-- 4. What we built (Tuhin) -->
+      <!-- 4. What we built (Suraj) -->
       <section class="scene" id="s4" data-scene="4" aria-labelledby="h4">
-        <aside class="cue"><span><strong>Tuhin · 2:30–3:20.</strong> “We used a public dataset with measured responses to gene knockdowns, and held some knockdowns out of training, so we had real measurements to compare against.” Point at the split bar. “Instead of asking flow matching to predict the whole response on its own, we gave it ridge's prediction as a starting point. Ridge handles the shared shift; flow learns the extra adjustment for each cell.” Both models got the same gene information from STRING, so the comparison is about what flow added.</span><span class="keys">↓ ↑ section · N notes · F full screen</span></aside>
+        <aside class="cue"><span><strong>Suraj · 2:30–3:40.</strong> Data: Replogle 2022, about 300,000 cells, 1,832 knockdowns; 366 held out (point at the split bar). Model chosen on validation, test scored once. “Our first version was a big transformer, and it didn't beat ridge. It just memorized the training genes.” Ridge handles the shared shift; flow learns the extra adjustment for each cell. STRING card: we started with ESM2, switched to STRING; that switch alone took ridge's correlation from 0.19 to 0.27. Both models use STRING, so the comparison is about what flow added.</span><span class="keys">↓ ↑ section · N notes · F full screen</span></aside>
         <header>
           <p class="kicker"><b>04</b></p>
           <h2 id="h4">What We Built</h2>
@@ -101,14 +101,15 @@
               <g fill="#7b3fa0"><circle cx="170" cy="18" r="10"/><circle cx="205" cy="50" r="10"/></g>
             </svg>
             <p class="ftext"><b>STRING</b>, a map of which proteins are connected, describes each gene. So the comparison is about what flow added.</p>
+            <p class="ftext swap">Ridge correlation by gene input: ESM2 <b>0.19</b> → STRING <b>0.27</b> <span class="src">366 test knockdowns</span></p>
           </div>
         </div>
         <footer><p class="badge">Diagram: illustration · data split: real</p></footer>
       </section>
 
-      <!-- 5. Results (Tuhin) -->
+      <!-- 5. Results (Suraj) -->
       <section class="scene" id="s5" data-scene="5" aria-labelledby="h5">
-        <aside class="cue"><span><strong>Tuhin · 3:20–4:10.</strong> Left: “The average response barely improved: correlation with the measured average shifts went from 0.271 to 0.280.” Right: “The clearer gain was in matching the whole population. Energy distance, which compares the predicted cloud with the measured cloud, dropped from 0.593 to 0.548. Lower is better. That's about an 8 percent drop in that score, not an 8 percent gain in accuracy.” Then thanks.</span><span class="keys">↓ ↑ section · N notes · F full screen</span></aside>
+        <aside class="cue"><span><strong>Suraj · 3:40–5:00.</strong> Left: correlation 0.271 → 0.280, barely changed. Right: “The real gain is the thing Tuhin set up at the start: the whole population, not just the average.” Energy distance 0.593 → 0.548, lower is better; about an 8 percent drop in that score, not 8 percent more accurate. Flow won on 64% of held-out knockdowns, 83% of the strongest quarter. Limits: predicted shifts too small for strong responses; some cells barely respond and the model misses that group. Next: the public genome-wide screen, about 9,800 knockdowns. Takeaway, then thanks.</span><span class="keys">↓ ↑ section · N notes · F full screen</span></aside>
         <header>
           <p class="kicker"><b>05</b></p>
           <h2 id="h5">Results</h2>
