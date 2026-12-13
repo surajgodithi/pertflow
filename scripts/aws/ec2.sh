@@ -9,16 +9,15 @@
 #   scripts/aws/ec2.sh terminate         delete the instance and its disk
 #   scripts/aws/ec2.sh quota             GPU vCPU quota in each region, and pending increase requests
 #
-# Sign in first: aws login --profile her2. Override with AWS_PROFILE, AWS_REGIONS, INSTANCE_TYPE.
+# Sign in first: aws login. Override the defaults with AWS_PROFILE, AWS_REGIONS, INSTANCE_TYPE.
 # launch tries each region in AWS_REGIONS that has GPU quota, and each zone in it, until one has
 # capacity; the other commands find the instance in whichever region it was launched.
 # The instance stops itself after an hour with no CPU activity, so a finished or crashed run
-# does not burn credits overnight. On-demand g6e.xlarge is about $1.86 an hour; stopped, it
-# costs only its disk (100 GB gp3, about $0.27 a day). Spot is not used: the account's spot GPU
-# quota is 0, and in us-east-1 the spot price was within 15% of on-demand when this was written.
+# does not run up costs overnight. On-demand g6e.xlarge is about $1.86 an hour; stopped, it
+# costs only its disk (100 GB gp3, about $0.27 a day). Spot is not used.
 set -euo pipefail
 
-PROFILE=${AWS_PROFILE:-her2}
+PROFILE=${AWS_PROFILE:-default}
 REGIONS=${AWS_REGIONS:-us-east-1 us-east-2 us-west-2}
 REGION=${REGIONS%% *}
 TYPE=${INSTANCE_TYPE:-g6e.xlarge}

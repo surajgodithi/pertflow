@@ -1,4 +1,4 @@
-# Design D with the CPU screen's winner: conditioning dropout 0.5 and lr 1e-4 (docs/sessions/2026-12-07-cpu-screen.md).
+# Design D with the CPU screen's winner: conditioning dropout 0.5 and lr 1e-4 (docs/experiments.md).
 # The gain over ridge is early, so keep a checkpoint every 1,000 steps and score each with the full yardstick:
 #   scripts/evaluate.py runs/d2000_dropout --split val --checkpoint step_<n>.pt --out runs/d2000_dropout/eval_val_<n> --ode-steps 10
 data_dir: data/processed/replogle_k562

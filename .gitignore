@@ -6,3 +6,7 @@ data/
 runs/
 *.h5ad
 *.pt
+CLAUDE.md
+.claude/
+docs/sessions/
+docs/agents/

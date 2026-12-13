@@ -217,20 +217,17 @@ CORUM complex partner in training.
 The test split has been scored once. Choose models on validation knockdowns (`--split val`).
 
 Then open `notebooks/project.ipynb`. It reads `data/processed/replogle_k562` and `runs/small_10k`;
-the environment variables `PERTFLOW_DATA`, `PERTFLOW_RUN` and `PERTFLOW_EMB` point it elsewhere. The
-final model's test outputs are in S3:
-
-```bash
-aws s3 sync s3://pertflow-645111675470/runs/small_10k runs/small_10k --profile her2
-aws s3 sync s3://pertflow-645111675470/runs/baselines runs/baselines --profile her2
-```
+the environment variables `PERTFLOW_DATA`, `PERTFLOW_RUN` and `PERTFLOW_EMB` point it elsewhere. Run
+outputs are not in the repository; the commands above regenerate them. The embedding comparisons in
+section 6 also need `runs/embeddings` and `runs/embeddings_leak_lcc`, whose commands are in the
+notebook cells that read them.
 
 Preprocessing loads the full matrix into memory: give it about 32 GB of RAM.
 
 ## GPU runs on AWS
 
-The final model needs no GPU. The gene-token runs and ESM2 embedding used one L40S (`g6e.xlarge`;
-needs `aws login --profile her2` first):
+The final model needs no GPU. The gene-token runs and ESM2 embedding used one L40S (`g6e.xlarge`).
+The script uses your default AWS CLI profile; set `AWS_PROFILE` to use another:
 
 ```bash
 scripts/aws/ec2.sh launch                                        # once: key pair, security group, instance
@@ -280,7 +277,7 @@ scripts/        download, preprocess, embed (ESM2, STRING), train, evaluate, com
                 partner_split, make_figures, benchmark, synthetic data
 configs/        small_10k.yaml (final model), d2000.yaml (gene-token design), smoke.yaml (CPU test), variants
 notebooks/      project.ipynb (class deliverable)
-docs/           experiments.md (every run and its verdict), figures/, sessions/ (session reports)
+docs/           experiments.md (every run and its verdict), figures/
 ```
 
 ## References

@@ -2,16 +2,11 @@
 
 Drawn by `python scripts/make_figures.py` from evaluation outputs that already exist; nothing is
 rescored. The test figures need `runs/small_10k/eval_test_7500/` and `runs/baselines/eval_test/`,
-both in S3:
-
-```bash
-aws s3 sync s3://pertflow-645111675470/runs/small_10k runs/small_10k --profile her2
-aws s3 sync s3://pertflow-645111675470/runs/baselines runs/baselines --profile her2
-```
+which the pipeline in the main [README](../../README.md#pipeline) writes.
 
 They also read `data/processed/replogle_k562/meta.json` and the CORUM file at
 `data/raw/corum/corum_human.txt`. The validation figure needs the three validation runs named in the
-script, which are on Suraj's laptop only; without them it is skipped.
+script, which are not in the repository; without them it is skipped.
 
 ## Test split: the final model, scored once (366 knockdowns)
 
